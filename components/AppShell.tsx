@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Apple, Dumbbell, House, LineChart, UserRound } from "lucide-react";
+import { OfflineSupport } from "@/components/OfflineSupport";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV = [
@@ -68,6 +69,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="text-[15px] font-bold">My Fitness Journey</span>
           <ThemeToggle compact />
         </header>
+
+        <OfflineSupport />
 
         {storageError && (
           <div role="alert" className="mx-4 mt-3 rounded-xl border border-danger bg-danger-soft p-3 text-sm text-danger md:mx-8">
