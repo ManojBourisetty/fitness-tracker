@@ -16,12 +16,14 @@ import type {
   DailyHabits,
   ExerciseLog,
   HabitKey,
+  HealthReport,
   InBodyScan,
   IsoDate,
   LabResult,
   MealItem,
   MealSlot,
   NutritionTargets,
+  PlanAdjustment,
   Profile,
   ScanValue,
   ScheduleOverride,
@@ -47,6 +49,8 @@ export type AppData = {
   groceryChecks: Record<IsoDate, Record<string, boolean>>;
   prepChecks: Record<IsoDate, Record<string, boolean>>;
   videoOverrides: Record<string, string>;
+  reports: HealthReport[];
+  planAdjustments: PlanAdjustment[];
   dismissedLipidReminderOn?: IsoDate;
 };
 
@@ -67,6 +71,8 @@ export function initialData(): AppData {
     groceryChecks: {},
     prepChecks: {},
     videoOverrides: {},
+    reports: [],
+    planAdjustments: [],
   };
 }
 
@@ -86,6 +92,10 @@ type Actions = {
   deleteMeasurement: (id: string) => void;
   addLab: (l: Omit<LabResult, "id" | "createdAt">) => void;
   deleteLab: (id: string) => void;
+  addReport: (r: Omit<HealthReport, "id" | "createdAt">) => void;
+  deleteReport: (id: string) => void;
+  applyAdjustment: (a: Omit<PlanAdjustment, "id" | "appliedAt">) => void;
+  removeAdjustment: (id: string) => void;
 
   putWorkoutLog: (log: WorkoutLog) => void;
   updateWorkoutLog: (date: IsoDate, patch: Partial<WorkoutLog>) => void;
@@ -140,6 +150,16 @@ export const useStore = create<Store>()(
       deleteMeasurement: (id) => set((s) => ({ measurements: s.measurements.filter((m) => m.id !== id) })),
       addLab: (l) => set((s) => ({ labs: [...s.labs, { ...l, id: uid(), createdAt: new Date().toISOString() }].sort((a, b) => a.date.localeCompare(b.date)) })),
       deleteLab: (id) => set((s) => ({ labs: s.labs.filter((l) => l.id !== id || l.isBaseline) })),
+      addReport: (r) => set((s) => ({ reports: [...s.reports, { ...r, id: uid(), createdAt: new Date().toISOString() }].sort((a, b) => a.date.localeCompare(b.date)) })),
+      deleteReport: (id) => set((s) => ({ reports: s.reports.filter((r) => r.id !== id) })),
+      applyAdjustment: (a) =>
+        set((s) => ({
+          // One adjustment per effective week: re-applying replaces it.
+          planAdjustments: [...s.planAdjustments.filter((x) => x.effectiveFrom !== a.effectiveFrom), { ...a, id: uid(), appliedAt: new Date().toISOString() }].sort((x, y) =>
+            x.effectiveFrom.localeCompare(y.effectiveFrom)
+          ),
+        })),
+      removeAdjustment: (id) => set((s) => ({ planAdjustments: s.planAdjustments.filter((x) => x.id !== id) })),
 
       putWorkoutLog: (log) => set((s) => ({ workoutLogs: { ...s.workoutLogs, [log.date]: log } })),
       updateWorkoutLog: (date, patch) =>

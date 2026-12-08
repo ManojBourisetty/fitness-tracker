@@ -6,6 +6,8 @@ import { Suspense, useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, ShoppingCart, Trash2 } from "lucide-react";
 import { WaterTracker } from "@/components/DailyChecklist";
 import { Badge, Button, Card, CardTitle, Input, LinkButton, Loading, Notice, PageHeader, ProgressBar } from "@/components/ui";
+import { PlanBanner } from "@/components/PlanBanner";
+import { activeAdjustment } from "@/lib/adjustment";
 import { foodById, foods } from "@/lib/data/foods";
 import { nutritionPrinciples, SLOT_LABEL, substitutionGuide } from "@/lib/data/meals";
 import { addDays, fmt, fmtLong, isValidIso } from "@/lib/date";
@@ -33,7 +35,8 @@ function Nutrition() {
   const date = qd && isValidIso(qd) ? qd : today;
   const go = (d: string) => router.replace(d === today ? "/nutrition" : `/nutrition?date=${d}`, { scroll: false });
 
-  const meals = plannedMeals(date, data.mealOverrides);
+  const adj = activeAdjustment(data.planAdjustments, date);
+  const meals = plannedMeals(date, data.mealOverrides, adj?.calorieDelta ?? 0);
   const totals = sumMacros(meals.map((m) => mealMacros(m.items)));
   const eaten = data.mealsEaten[date] ?? {};
   const eatenTotals = sumMacros(meals.filter((m) => eaten[m.slot]).map((m) => mealMacros(m.items)));
@@ -64,6 +67,8 @@ function Nutrition() {
           </Button>
         )}
       </div>
+
+      <PlanBanner date={date} compact />
 
       <Card>
         <CardTitle action={<Link href="/profile#targets" className="text-sm font-semibold text-primary">Edit targets</Link>}>Daily targets</CardTitle>
@@ -161,6 +166,7 @@ function MealCard({ date, pm }: { date: string; pm: PlannedMeal }) {
             <Badge>F {round(mm.fat)} g</Badge>
             <Badge>Fiber {round(mm.fiber)} g</Badge>
             {pm.customized && <Badge tone="accent">Customized</Badge>}
+            {pm.adjustedKcal ? <Badge tone="accent">{pm.adjustedKcal > 0 ? "+" : ""}{pm.adjustedKcal} kcal (weekly check-in)</Badge> : null}
           </div>
         </div>
       </div>

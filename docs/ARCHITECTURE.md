@@ -48,7 +48,26 @@ Browser (Next.js 16 App Router, React 19, TypeScript, Tailwind v4)
 
 Date-awareness: `useToday()` returns the local date and re-evaluates every 30 s and on focus/visibility, so the Today, Workout and Nutrition screens switch to the new day's plan automatically at midnight or when the app is reopened.
 
-## 3. Recommended next step: Supabase sync (multi-device, no data loss)
+## 3. Daily and weekly plan updates
+
+**Every day (automatic):** the date picks the workout (weekly schedule + any reschedule) and the meals (7-day rotation). Within a workout, suggested weights and the 2→3 set step come from your own logs (double progression).
+
+**Every week (you confirm):** the weekly check-in (`lib/adapt.ts`) analyzes a chosen week and proposes a `PlanAdjustment` that starts the following Monday:
+
+| Signal | Effect (capped) |
+| --- | --- |
+| Workouts felt hard / high soreness / ≥3 exercises rated "hard" | Lighter week: −10% weight, 2 sets; then a hold week |
+| < 60% of workouts done | Hold weights at 2 sets; undo a previous cardio increase. No make-up sessions |
+| Weight flat 2 weeks with ≥ 75% adherence | +5 min cardio → then +1,000 steps → then −100 kcal (never under 1,800 kcal planned) |
+| Weight flat but waist down ≥ 0.5 in | No change (likely recomposition) |
+| Loss > 1.2% per week for 2 weeks | −5 min cardio and/or +150 kcal |
+| Newest InBody shows muscle (SMM) down ≥ 1.5 lb | No cardio increase; restore any calorie cut |
+| Latest triglycerides ≥ 500 without recorded clearance | Cardio increase capped at +5 min, intensity stays moderate |
+| High hunger | +100 kcal (more grain at lunch/dinner) |
+
+Limits: cardio −10…+10 min, steps 0…+3,000, meals −150…+250 kcal/day. Calorie changes adjust the grain portion (rice/roti/quinoa) of lunch and dinner; customized meals are left alone. Adjustments are stored in `planAdjustments` and can be undone; the history is on the review page.
+
+## 4. Recommended next step: Supabase sync (multi-device, no data loss)
 
 1. Create a Supabase project; enable Email (magic link) auth.
 2. Table:
@@ -70,7 +89,7 @@ Date-awareness: `useToday()` returns the local date and re-evaluates every 30 s 
 
 No page or component changes are required for steps 3–4.
 
-## 4. Other possible improvements
+## 5. Other possible improvements
 
 - Apple Health steps/weight via an iOS shortcut or the Health Auto Export app posting to an API route (web apps cannot read HealthKit directly).
 - Web Push reminders (requires a push service + user permission; iOS supports it only for Home-Screen-installed apps).

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { Card, CardTitle, Checkbox, Loading, PageHeader, Segmented } from "@/components/ui";
+import { activeAdjustment } from "@/lib/adjustment";
 import { foodById, type Food } from "@/lib/data/foods";
 import { prepTasks } from "@/lib/data/meals";
 import { addDays, fmt, startOfWeek, weekDates } from "@/lib/date";
@@ -23,7 +24,7 @@ export default function GroceryPage() {
 
   const week = which === "this" ? startOfWeek(today) : addDays(startOfWeek(today), 7);
   const totals = new Map<string, number>();
-  for (const d of weekDates(week)) for (const m of plannedMeals(d, data.mealOverrides)) for (const it of m.items) totals.set(it.foodId, (totals.get(it.foodId) ?? 0) + it.grams);
+  for (const d of weekDates(week)) for (const m of plannedMeals(d, data.mealOverrides, activeAdjustment(data.planAdjustments, d)?.calorieDelta ?? 0)) for (const it of m.items) totals.set(it.foodId, (totals.get(it.foodId) ?? 0) + it.grams);
   const checks = data.groceryChecks[week] ?? {};
   const prep = data.prepChecks[week] ?? {};
 

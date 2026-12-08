@@ -55,9 +55,26 @@ export function household(foodId: string, grams: number): string {
   return `≈ ${label} ${f.unit.name}`;
 }
 
-export type PlannedMeal = { slot: MealSlot; meal: Meal; items: MealItem[]; customized: boolean };
+export type PlannedMeal = { slot: MealSlot; meal: Meal; items: MealItem[]; customized: boolean; adjustedKcal?: number };
 
-export function plannedMeals(date: IsoDate, overrides: Record<string, MealItem[]>): PlannedMeal[] {
+const GRAINS = ["rice", "brown-rice", "quinoa", "roti"];
+
+/** Shift the grain portion of a meal by roughly `kcal` (never below half the original portion). */
+function adjustGrains(items: MealItem[], kcal: number): { items: MealItem[]; applied: number } {
+  const i = items.findIndex((it) => GRAINS.includes(it.foodId));
+  if (i < 0 || !kcal) return { items, applied: 0 };
+  const f = foodById[items[i].foodId];
+  const step = f.unit.name.startsWith("roti") ? 10 : 5;
+  const grams = Math.max(items[i].grams * 0.5, Math.round((items[i].grams + (kcal / f.per100.kcal) * 100) / step) * step);
+  const applied = ((grams - items[i].grams) * f.per100.kcal) / 100;
+  return { items: items.map((it, j) => (j === i ? { ...it, grams } : it)), applied };
+}
+
+/**
+ * Meals for a date. `kcalDelta` comes from the active weekly plan adjustment and
+ * is split across lunch and dinner grain portions (customized meals are left alone).
+ */
+export function plannedMeals(date: IsoDate, overrides: Record<string, MealItem[]>, kcalDelta = 0): PlannedMeal[] {
   const r = mealRotation[weekday(date)];
   const ids: [MealSlot, Meal][] = [
     ["breakfast", BREAKFAST],
@@ -66,10 +83,22 @@ export function plannedMeals(date: IsoDate, overrides: Record<string, MealItem[]
     ["dinner", meals[r.dinner]],
     ["snack2", meals[r.snack2]],
   ];
-  return ids.map(([slot, meal]) => {
+  const out: PlannedMeal[] = ids.map(([slot, meal]) => {
     const o = overrides[meal.id];
     return { slot, meal, items: o ?? meal.items, customized: Boolean(o) };
   });
+  if (kcalDelta) {
+    const targets = out.filter((m) => (m.slot === "lunch" || m.slot === "dinner") && !m.customized && m.items.some((it) => GRAINS.includes(it.foodId)));
+    let remaining = kcalDelta;
+    targets.forEach((m, idx) => {
+      const share = idx === targets.length - 1 ? remaining : kcalDelta / targets.length;
+      const r = adjustGrains(m.items, share);
+      m.items = r.items;
+      m.adjustedKcal = Math.round(r.applied);
+      remaining -= r.applied;
+    });
+  }
+  return out;
 }
 
 export function round(n: number, d = 0): number {

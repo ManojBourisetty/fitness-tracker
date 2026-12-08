@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Droplets, Minus, Plus } from "lucide-react";
+import { Droplets, Minus, Pencil, Plus } from "lucide-react";
+import { effectiveStepGoal } from "@/lib/adjustment";
 import { HABITS, habitState } from "@/lib/progress";
 import { useStore } from "@/lib/store";
 import type { DailyHabits } from "@/lib/types";
@@ -11,7 +12,18 @@ export function WaterTracker({ date }: { date: string }) {
   const ml = useStore((s) => s.habits[date]?.waterMl ?? 0);
   const goal = useStore((s) => s.settings.waterGoalMl);
   const update = useStore((s) => s.updateHabits);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [unit, setUnit] = useState<"L" | "oz">("L");
   const cups = Math.round(goal / 250);
+  const saveGoal = () => {
+    const n = parseFloat(draft);
+    if (!Number.isFinite(n)) return setEditing(false);
+    const ml = Math.round(unit === "L" ? n * 1000 : n * 29.5735);
+    if (ml >= 500 && ml <= 8000) updateSettings({ waterGoalMl: Math.round(ml / 50) * 50 });
+    setEditing(false);
+  };
   const filled = Math.floor(ml / 250);
   return (
     <div>
@@ -19,10 +31,72 @@ export function WaterTracker({ date }: { date: string }) {
         <p className="flex items-center gap-2 font-semibold">
           <Droplets className="h-5 w-5 text-[var(--series-1)]" aria-hidden /> Water
         </p>
-        <p className="text-sm tabular-nums text-muted">
+        <p className="flex items-center gap-1 text-sm tabular-nums text-muted">
           {(ml / 1000).toFixed(2)} / {(goal / 1000).toFixed(1)} L
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-primary hover:bg-surface-2"
+            onClick={() => {
+              setDraft(unit === "L" ? (goal / 1000).toFixed(1) : String(Math.round(goal / 29.5735)));
+              setEditing((e) => !e);
+            }}
+            aria-label="Change daily water goal"
+          >
+            <Pencil className="h-4 w-4" aria-hidden />
+          </button>
         </p>
       </div>
+      {editing && (
+        <div className="mb-3 rounded-xl border border-border p-3">
+          <p className="mb-2 text-sm font-semibold">Daily water goal</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="number"
+              inputMode="decimal"
+              step={unit === "L" ? "0.1" : "1"}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="w-24"
+              aria-label={`Goal in ${unit === "L" ? "liters" : "ounces"}`}
+            />
+            <div className="flex overflow-hidden rounded-lg border border-border text-sm">
+              {(["L", "oz"] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  className={`min-h-11 px-3 ${unit === u ? "bg-primary text-primary-fg" : ""}`}
+                  onClick={() => {
+                    const n = parseFloat(draft);
+                    if (Number.isFinite(n) && u !== unit) setDraft(u === "oz" ? String(Math.round((n * 1000) / 29.5735)) : ((n * 29.5735) / 1000).toFixed(1));
+                    setUnit(u);
+                  }}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+            <Button size="sm" onClick={saveGoal} aria-label="Save water goal">
+              Save
+            </Button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[2000, 2500, 3000, 3500, 4000].map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`min-h-9 rounded-full border px-3 text-sm ${goal === v ? "border-primary bg-primary-soft text-primary" : "border-border"}`}
+                onClick={() => {
+                  updateSettings({ waterGoalMl: v });
+                  setEditing(false);
+                }}
+              >
+                {v / 1000} L
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-faint">0.5–8 L. If your doctor has given you a fluid limit, use that.</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5" aria-hidden>
         {Array.from({ length: cups }, (_, i) => (
           <span key={i} className={`h-6 w-4 rounded-b-md border-2 ${i < filled ? "border-[var(--series-1)] bg-[var(--series-1)]" : "border-border"}`} />
@@ -79,7 +153,7 @@ export function DailyChecklist({ date }: { date: string }) {
         })}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <NumberLog label="Steps today" value={h?.steps} onSave={(v) => data.updateHabits(date, { steps: v })} hint={`Goal ${data.settings.stepGoal.toLocaleString()}`} />
+        <NumberLog label="Steps today" value={h?.steps} onSave={(v) => data.updateHabits(date, { steps: v })} hint={`Goal ${effectiveStepGoal(data.settings, data.planAdjustments, date).toLocaleString()}`} />
         <NumberLog label="Sleep (hours)" value={h?.sleepHours} step={0.25} onSave={(v) => data.updateHabits(date, { sleepHours: v })} hint="Last night" />
       </div>
     </div>

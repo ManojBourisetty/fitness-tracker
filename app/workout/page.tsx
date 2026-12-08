@@ -6,9 +6,11 @@ import { Suspense, useState } from "react";
 import { BookOpen, CalendarDays, CalendarClock, Check, ChevronLeft, ChevronRight, Pause, Play, Flag, SkipForward, Undo2 } from "lucide-react";
 import { ExerciseGuide } from "@/components/ExerciseGuide";
 import { ExerciseIllustration } from "@/components/illustrations/ExerciseIllustration";
+import { PlanBanner } from "@/components/PlanBanner";
 import { RestTimer } from "@/components/RestTimer";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Badge, Button, Card, Checkbox, Input, LinkButton, Loading, Notice, PageHeader } from "@/components/ui";
+import { activeAdjustment } from "@/lib/adjustment";
 import { templates } from "@/lib/data/program";
 import { addDays, fmt, fmtClock, fmtLong, isValidIso } from "@/lib/date";
 import { useHydrated, useNow, useToday } from "@/lib/hooks";
@@ -41,7 +43,7 @@ function Workout() {
   const go = (d: string) => router.replace(d === today ? "/workout" : `/workout?date=${d}`, { scroll: false });
 
   const { template, override } = templateForDate(date, data.scheduleOverrides);
-  const plan = planWorkout(date, data.profile.programStart, template, data.settings, data.workoutLogs);
+  const plan = planWorkout(date, data.profile.programStart, template, data.settings, data.workoutLogs, activeAdjustment(data.planAdjustments, date));
   const log = data.workoutLogs[date];
   const isFuture = date > today;
   const minutes = estimateMinutes(plan, template);
@@ -198,6 +200,8 @@ function Workout() {
           unusual shortness of breath or severe pain. <Link href="/profile/safety" className="font-semibold text-primary">Safety</Link>
         </Notice>
       )}
+
+      {plan.length > 0 && <PlanBanner date={date} compact />}
 
       {isFuture && plan.length > 0 && <Notice>This is a preview. You can log this workout on the day.</Notice>}
 
@@ -358,6 +362,7 @@ function ExerciseBlock({
           <p className="text-sm text-muted">{ex.equipment}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             <Badge tone="primary">{p.prescription}</Badge>
+            {p.adjustNote && <Badge tone="accent">{p.adjustNote}</Badge>}
             {p.restSec > 0 && <Badge>Rest {p.restSec}s</Badge>}
             <Badge>≈{Math.round(p.estimatedSec / 60)} min</Badge>
             {ex.primaryMuscles.map((m) => (

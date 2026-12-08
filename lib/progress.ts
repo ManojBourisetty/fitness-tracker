@@ -1,3 +1,4 @@
+import { activeAdjustment, effectiveStepGoal } from "@/lib/adjustment";
 import { FIELD_BY_KEY } from "@/lib/data/baseline";
 import { addDays, daysBetween, startOfWeek, weekDates } from "@/lib/date";
 import { mealMacros, plannedMeals } from "@/lib/nutrition";
@@ -41,7 +42,7 @@ export function autoChecks(data: AppData, date: IsoDate): Partial<Record<HabitKe
     cardio: (template.kind === "cardio" || template.kind === "recovery") && log?.status === "completed",
     meals: ["breakfast", "lunch", "dinner", "snack1", "snack2"].every((s) => eaten[s as keyof typeof eaten]),
     water: (h?.waterMl ?? 0) >= data.settings.waterGoalMl,
-    steps: (h?.steps ?? 0) >= data.settings.stepGoal,
+    steps: (h?.steps ?? 0) >= effectiveStepGoal(data.settings, data.planAdjustments, date),
     sleep: (h?.sleepHours ?? 0) >= 7,
     weight: m.some((x) => x.weightLb != null),
     waist: m.some((x) => x.waistIn != null),
@@ -172,10 +173,8 @@ export function weeklyReview(data: AppData, weekStart: IsoDate, today: IsoDate):
   };
   const energy = avgOf("energy");
   const hunger = avgOf("hunger");
-  const soreness = avgOf("soreness");
-  const difficulty = avgOf("difficulty");
   const stepsXs = habits.map((h) => h!.steps).filter((x): x is number => typeof x === "number");
-  const plannedKcal = s.days.length ? Math.round(avg(s.days.map((d) => plannedMeals(d, data.mealOverrides).reduce((a, p) => a + mealMacros(p.items).kcal, 0)))) : 0;
+  const plannedKcal = s.days.length ? Math.round(avg(s.days.map((d) => plannedMeals(d, data.mealOverrides, activeAdjustment(data.planAdjustments, d)?.calorieDelta ?? 0).reduce((a, p) => a + mealMacros(p.items).kcal, 0)))) : 0;
 
   const stats = [
     { label: "Workouts", value: `${s.completed} of ${s.planned} planned` },
@@ -206,19 +205,11 @@ export function weeklyReview(data: AppData, weekStart: IsoDate, today: IsoDate):
     obs.push(`Great consistency: ${s.completed} of ${s.planned} planned workouts completed.`);
   }
 
-  if (difficulty != null && difficulty >= 4) sug.push("Workouts felt hard on average. Keep the weights the same (or go lighter) and stay at 2 sets until they feel manageable.");
-  else if (difficulty != null && difficulty <= 2 && s.workoutPct >= 80) sug.push("Workouts felt easy. On exercises where you hit the top of the rep range on every set, add the smallest weight step.");
-  if (soreness != null && soreness >= 4) sug.push("Soreness was high. Prioritise sleep, keep cardio easy, and don't increase weights this week.");
+  // Training-load, weight-trend and hunger changes are handled by the weekly check-in (lib/adapt.ts).
   if (energy != null && energy <= 2) sug.push("Energy was low. Check sleep and that you're eating all planned meals; mention persistent fatigue to your doctor.");
-  if (hunger != null && hunger >= 4) sug.push("Hunger was high. Add extra vegetables or salad to lunch/dinner first; if it persists, consider adding ~100–150 kcal (e.g. a bit more rice/quinoa) and watch the trend.");
-
-  if (weeklyChange != null) {
-    const pct = (weeklyChange / (inWeek[0].weightLb ?? 1)) * 100;
-    if (weeklyChange < 0 && pct < -1.2) sug.push("Weight dropped faster than ~1% this week. That's often water early on; if it continues for 2+ weeks, consider eating slightly more and discuss with your clinician.");
-    else if (weeklyChange <= 0.3 && weeklyChange >= -0.3 && s.score >= 75) sug.push("Weight is flat this week. One week isn't a trend — if it stays flat for 3 weeks with good consistency, consider +1,000 daily steps or ~100–150 kcal less.");
-  }
+  if (hunger != null && hunger >= 4) sug.push("Hunger was high. Fill up on vegetables/salad first at lunch and dinner; the check-in can add a little more grain if it continues.");
   if (s.habitAvg < 50) sug.push("Pick the 2–3 checklist items that matter most (workout, meals, sleep) and focus only on those next week.");
-  if (!sug.length) sug.push("Keep doing what you're doing. No changes needed this week.");
+  if (!sug.length) sug.push("Keep doing what you're doing.");
 
   if (plannedKcal) obs.push(`The meal plan for these days averages ≈ ${plannedKcal.toLocaleString()} kcal (estimate). Your target is ${data.targets.calories.toLocaleString()} kcal.`);
 

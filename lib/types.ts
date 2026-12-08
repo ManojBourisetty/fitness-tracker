@@ -55,6 +55,19 @@ export type LabResult = {
   fasting?: boolean;
   isBaseline?: boolean;
   note?: string;
+  /** Uploaded report files (photos/PDFs) stored in IndexedDB. */
+  fileIds?: string[];
+  createdAt: string;
+};
+
+/** An uploaded health document (lab report, doctor's note, other scan) kept on the device. */
+export type HealthReport = {
+  id: string;
+  date: IsoDate;
+  title: string;
+  kind: "lab" | "doctor" | "inbody" | "other";
+  fileIds: string[];
+  note?: string;
   createdAt: string;
 };
 
@@ -166,4 +179,30 @@ export type Settings = {
   stepGoal: number;
   sleepGoalHours: number;
   workoutTime: string;
+};
+
+/* ------------------------------------------------------------------ */
+/* Adaptive plan                                                       */
+/* ------------------------------------------------------------------ */
+
+export type StrengthMode = "progress" | "hold" | "deload";
+
+/**
+ * A weekly plan change created from a weekly check-in. It applies from
+ * `effectiveFrom` until a newer adjustment replaces it.
+ */
+export type PlanAdjustment = {
+  id: string;
+  /** Monday of the week that was analyzed. */
+  reviewedWeek: IsoDate;
+  /** First day the change applies (normally the Monday after the reviewed week). */
+  effectiveFrom: IsoDate;
+  /** Minutes added to (or removed from) the main cardio block on cardio and recovery days. */
+  cardioDeltaMin: number;
+  strengthMode: StrengthMode;
+  stepGoalDelta: number;
+  /** Daily kcal added to (or removed from) the planned meals via lunch/dinner grain portions. */
+  calorieDelta: number;
+  reasons: string[];
+  appliedAt: string;
 };

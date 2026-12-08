@@ -7,6 +7,7 @@ import { Button, Card, CardTitle, Field, Input, Loading, Notice, PageHeader, Row
 import { SCAN_SHEET_TARGETS } from "@/lib/data/baseline";
 import { fmt, isValidIso, todayIso } from "@/lib/date";
 import { useHydrated } from "@/lib/hooks";
+import { getImage, putImage } from "@/lib/imageStore";
 import { originalScan } from "@/lib/progress";
 import { programEnd } from "@/lib/schedule";
 import { exportData, isAppData, useStore } from "@/lib/store";
@@ -43,14 +44,26 @@ export default function ProfilePage() {
   const orig = originalScan(data);
   const ov = orig.values;
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: "application/json" });
+  const exportJson = async () => {
+    const d = exportData();
+    // Include uploaded scan photos and report files so a restore on a new phone is complete.
+    const ids = [...d.scans.flatMap((x) => x.imageIds), ...d.labs.flatMap((x) => x.fileIds ?? []), ...d.reports.flatMap((x) => x.fileIds)];
+    const files: Record<string, string> = {};
+    for (const id of ids) {
+      const v = await getImage(id).catch(() => undefined);
+      if (v) files[id] = v;
+    }
+    const blob = new Blob([JSON.stringify({ ...d, files })], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `my-fitness-journey-backup-${todayIso()}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
-    setMsg("Backup downloaded. Scan photos stay on this device and are not included.");
+    a.remove();
+    // Safari needs the URL to stay alive briefly after the click.
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+    const n = Object.keys(files).length;
+    setMsg(`Backup downloaded${n ? ` (includes ${n} uploaded file${n === 1 ? "" : "s"})` : ""}.`);
   };
   const importJson = async (f: File | undefined) => {
     if (!f) return;
@@ -58,8 +71,16 @@ export default function ProfilePage() {
       const parsed = JSON.parse(await f.text());
       if (!isAppData(parsed)) throw new Error("This file isn't a My Fitness Journey backup.");
       if (!confirm("Replace all current data with this backup?")) return;
-      data.importData(parsed);
-      setMsg("Backup restored.");
+      const { files, ...rest } = parsed as typeof parsed & { files?: Record<string, string> };
+      let n = 0;
+      for (const [id, url] of Object.entries(files ?? {})) {
+        if (typeof url === "string" && url.startsWith("data:")) {
+          await putImage(id, url);
+          n++;
+        }
+      }
+      data.importData(rest);
+      setMsg(`Backup restored${n ? ` with ${n} file${n === 1 ? "" : "s"}` : ""}.`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not read that file.");
     }

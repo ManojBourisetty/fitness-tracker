@@ -4,9 +4,11 @@ import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, Dumbbell, Flag, Scale, Utensils } from "lucide-react";
 import { DailyChecklist, WaterTracker } from "@/components/DailyChecklist";
 import { MedicalAlerts } from "@/components/MedicalAlerts";
+import { PlanBanner } from "@/components/PlanBanner";
 import { QuickWeigh } from "@/components/QuickWeigh";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Card, CardTitle, LinkButton, Loading, PageHeader, ProgressBar, Stat } from "@/components/ui";
+import { activeAdjustment } from "@/lib/adjustment";
 import { SLOT_LABEL } from "@/lib/data/meals";
 import { daysBetween, fmt, fmtLong } from "@/lib/date";
 import { useHydrated, useToday } from "@/lib/hooks";
@@ -25,11 +27,12 @@ export default function TodayPage() {
   const week = programWeek(profile.programStart, today);
   const month = programMonth(profile.programStart, today);
   const { template, override } = templateForDate(today, data.scheduleOverrides);
-  const plan = planWorkout(today, profile.programStart, template, settings, data.workoutLogs);
+  const adj = activeAdjustment(data.planAdjustments, today);
+  const plan = planWorkout(today, profile.programStart, template, settings, data.workoutLogs, adj);
   const log = data.workoutLogs[today];
   const minutes = estimateMinutes(plan, template);
 
-  const meals = plannedMeals(today, data.mealOverrides);
+  const meals = plannedMeals(today, data.mealOverrides, adj?.calorieDelta ?? 0);
   const eaten = data.mealsEaten[today] ?? {};
   const totals = sumMacros(meals.map((m) => mealMacros(m.items)));
 
@@ -56,6 +59,7 @@ export default function TodayPage() {
       />
 
       <MedicalAlerts today={today} />
+      <PlanBanner date={today} today={today} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Workout */}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ButtonHTMLAttributes, ComponentType, InputHTMLAttributes, ReactNode } from "react";
-import { AlertTriangle, ChevronRight, Info } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Info } from "lucide-react";
 
 export function cn(...xs: (string | false | null | undefined)[]) {
   return xs.filter(Boolean).join(" ");
@@ -129,8 +129,8 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
   );
 }
 
-export function Notice({ tone = "info", title, children }: { tone?: "info" | "warn" | "danger"; title?: string; children: ReactNode }) {
-  const Icon = tone === "info" ? Info : AlertTriangle;
+export function Notice({ tone = "info", title, children }: { tone?: "info" | "warn" | "danger" | "success"; title?: string; children: ReactNode }) {
+  const Icon = tone === "info" ? Info : tone === "success" ? CheckCircle2 : AlertTriangle;
   return (
     <div
       role={tone === "danger" ? "alert" : undefined}
@@ -138,10 +138,11 @@ export function Notice({ tone = "info", title, children }: { tone?: "info" | "wa
         "flex gap-3 rounded-xl border p-3 text-[15px]",
         tone === "info" && "border-border bg-surface-2 text-text",
         tone === "warn" && "border-warn-border bg-warn-soft text-text",
-        tone === "danger" && "border-danger bg-danger-soft text-text"
+        tone === "danger" && "border-danger bg-danger-soft text-text",
+        tone === "success" && "border-border bg-success-soft text-text"
       )}
     >
-      <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", tone === "info" ? "text-primary" : tone === "warn" ? "text-warn" : "text-danger")} aria-hidden />
+      <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", tone === "info" ? "text-primary" : tone === "success" ? "text-success" : tone === "warn" ? "text-warn" : "text-danger")} aria-hidden />
       <div className="min-w-0">
         {title && <p className="font-semibold">{title}</p>}
         <div className="text-muted [&_strong]:text-text">{children}</div>

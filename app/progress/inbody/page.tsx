@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Camera, ChevronLeft, ImageOff, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ChevronLeft, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { FileAttachments } from "@/components/FileAttachments";
 import { Badge, Button, Card, CardTitle, Empty, Field, Input, Loading, Notice, PageHeader, Segmented } from "@/components/ui";
 import { FIELD_BY_KEY, SCAN_FIELDS, type ScanFieldDef } from "@/lib/data/baseline";
-import { fmt, isValidIso, uid } from "@/lib/date";
+import { fmt, isValidIso } from "@/lib/date";
 import { useHydrated, useToday } from "@/lib/hooks";
-import { deleteImage, fileToDataUrl, getImage, putImage } from "@/lib/imageStore";
 import { round } from "@/lib/nutrition";
 import { latestScan, originalScan } from "@/lib/progress";
 import { useStore } from "@/lib/store";
@@ -26,7 +26,10 @@ export default function InBodyPage() {
   const hydrated = useHydrated();
   const today = useToday();
   const scans = useStore((s) => s.scans);
-  const [view, setView] = useState<"compare" | "history" | "add">("compare");
+  const [view, setView] = useState<"compare" | "history" | "add">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "add" ? "add" : "compare"
+  );
+  const [saved, setSaved] = useState(false);
   if (!hydrated || !today) return <Loading />;
 
   const orig = originalScan(useStore.getState());
@@ -68,8 +71,25 @@ export default function InBodyPage() {
           <ScanDetail scan={orig} />
         </>
       )}
+      {saved && view === "history" && (
+        <Notice tone="success" title="Scan saved">
+          Your new numbers now feed the charts and the{" "}
+          <Link href="/progress/review" className="font-semibold text-primary">
+            weekly check-in
+          </Link>
+          , which uses them to adjust next week&apos;s workouts and meals.
+        </Notice>
+      )}
       {view === "history" && <History />}
-      {view === "add" && <AddScan today={today} onDone={() => setView("history")} />}
+      {view === "add" && (
+        <AddScan
+          today={today}
+          onDone={() => {
+            setSaved(true);
+            setView("history");
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -204,79 +224,7 @@ function ValueRow({ scan, f }: { scan: InBodyScan; f: ScanFieldDef }) {
 
 function ScanImages({ scan }: { scan: InBodyScan }) {
   const updateScan = useStore((s) => s.updateScan);
-  const [urls, setUrls] = useState<Record<string, string | null>>({});
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    Promise.all(scan.imageIds.map(async (id) => [id, (await getImage(id).catch(() => undefined)) ?? null] as const)).then((pairs) => {
-      if (alive) setUrls(Object.fromEntries(pairs));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [scan.imageIds]);
-
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    setBusy(true);
-    setErr("");
-    try {
-      const ids: string[] = [];
-      for (const f of Array.from(files)) {
-        const id = uid();
-        await putImage(id, await fileToDataUrl(f));
-        ids.push(id);
-      }
-      updateScan(scan.id, { imageIds: [...scan.imageIds, ...ids] });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Could not save the photo.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        {scan.imageIds.map((id) => (
-          <div key={id} className="relative">
-            {urls[id] ? (
-              <a href={urls[id]!} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={urls[id]!} alt="Scan report photo" className="h-28 w-24 rounded-lg border border-border object-cover" />
-              </a>
-            ) : (
-              <span className="flex h-28 w-24 items-center justify-center rounded-lg border border-dashed border-border text-faint">
-                <ImageOff className="h-5 w-5" aria-label="Image not available on this device" />
-              </span>
-            )}
-            <button
-              onClick={async () => {
-                if (!confirm("Remove this photo?")) return;
-                await deleteImage(id).catch(() => undefined);
-                updateScan(scan.id, { imageIds: scan.imageIds.filter((x) => x !== id) });
-              }}
-              className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface"
-              aria-label="Remove photo"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ))}
-        <label className="flex h-28 w-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-center text-xs font-semibold text-primary hover:bg-surface-2">
-          <Camera className="h-5 w-5" aria-hidden />
-          {busy ? "Saving…" : "Add photo"}
-          <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => onFiles(e.target.files)} disabled={busy} />
-        </label>
-      </div>
-      <p className="mt-1 text-xs text-faint">
-        Photos are stored only on this device (not uploaded anywhere) and aren&apos;t read automatically — type the numbers in yourself so nothing is guessed.
-      </p>
-      {err && <p className="text-sm text-danger">{err}</p>}
-    </div>
-  );
+  return <FileAttachments ids={scan.imageIds} onChange={(imageIds) => updateScan(scan.id, { imageIds })} label="Add report photo / PDF" />;
 }
 
 function History() {
@@ -329,6 +277,7 @@ function AddScan({ today, onDone }: { today: string; onDone: () => void }) {
   const [vals, setVals] = useState<Record<string, string>>({});
   const [showAll, setShowAll] = useState(false);
   const [err, setErr] = useState("");
+  const [imageIds, setImageIds] = useState<string[]>([]);
   const fields = showAll ? SCAN_FIELDS : HEADLINE;
 
   const save = () => {
@@ -341,14 +290,17 @@ function AddScan({ today, onDone }: { today: string; onDone: () => void }) {
       values[k] = { value: n, unit: FIELD_BY_KEY[k].unit, verified: true, note: "Entered manually." };
     }
     if (!values.weight) return setErr("Weight is required.");
-    addScan({ date, time: time || undefined, source: "manual-entry", imageIds: [], values });
+    addScan({ date, time: time || undefined, source: "manual-entry", imageIds, values });
     onDone();
   };
 
   return (
     <Card>
       <CardTitle>Add a new InBody scan</CardTitle>
-      <p className="mb-3 text-sm text-muted">Type the numbers exactly as printed. Leave anything you don&apos;t have blank — nothing is estimated. You can attach photos of the report after saving (in All scans → Details).</p>
+      <p className="mb-3 text-sm text-muted">Upload the report, then type the numbers exactly as printed. Leave anything you don&apos;t have blank — nothing is estimated. After saving, run the weekly check-in to update your plan.</p>
+      <div className="mb-4">
+        <FileAttachments ids={imageIds} onChange={setImageIds} label="Upload scan photo / PDF" />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Scan date">
           <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />

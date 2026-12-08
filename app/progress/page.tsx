@@ -51,8 +51,8 @@ export default function ProgressPage() {
 
       <Card className="divide-y divide-border p-2 md:p-2">
         <RowLink href="/progress/inbody" icon={History} title="InBody history" subtitle="Original scan vs current, upload future scans, fix unverified values" />
-        <RowLink href="/progress/log" icon={NotebookPen} title="Log measurements & labs" subtitle="Weight, waist, triglycerides / lipid panel" />
-        <RowLink href="/progress/review" icon={ClipboardList} title="Weekly review" subtitle="Summary and reasonable adjustments based on what you logged" />
+        <RowLink href="/progress/log" icon={NotebookPen} title="Log measurements, labs & reports" subtitle="Weight, waist, lipid panel, upload health reports (photo/PDF)" />
+        <RowLink href="/progress/review" icon={ClipboardList} title="Weekly review & check-in" subtitle="Analyze any week and update next week's workouts and meals" />
         <RowLink href="/progress/timeline" icon={Flag} title="Six-month timeline" subtitle="Monthly milestones" />
       </Card>
 
