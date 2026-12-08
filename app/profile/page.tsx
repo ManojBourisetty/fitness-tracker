@@ -1,351 +1,251 @@
 "use client";
 
-import { useState } from "react";
-import { useTheme } from "next-themes";
-import { CheckCircle2, Copy, Laptop, Moon, Sun, XCircle } from "lucide-react";
-import { useAppStore } from "@/lib/store/useAppStore";
-import { useHasHydrated } from "@/lib/store/useHasHydrated";
-import { Card, Pill, SectionHeading } from "@/components/ui";
-import { PageSkeleton } from "@/components/Skeleton";
-import { cmToFeetInches } from "@/lib/utils";
+import { useRef, useState } from "react";
+import { Download, HeartPulse, ShieldAlert, Upload } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { Button, Card, CardTitle, Field, Input, Loading, Notice, PageHeader, RowLink } from "@/components/ui";
+import { SCAN_SHEET_TARGETS } from "@/lib/data/baseline";
+import { fmt, isValidIso, todayIso } from "@/lib/date";
+import { useHydrated } from "@/lib/hooks";
+import { getImage, putImage } from "@/lib/imageStore";
+import { originalScan } from "@/lib/progress";
+import { programEnd } from "@/lib/schedule";
+import { exportData, isAppData, useStore } from "@/lib/store";
 
-const equipmentOptions = ["chair", "wall", "mat"];
-
-export default function ProfilePage() {
-  const hydrated = useHasHydrated();
-  const profile = useAppStore((s) => s.profile);
-  const updateProfile = useAppStore((s) => s.updateProfile);
-  const healthSyncToken = useAppStore((s) => s.healthSyncToken);
-  const setHealthSyncToken = useAppStore((s) => s.setHealthSyncToken);
-  const { theme, setTheme } = useTheme();
-
-  const [form, setForm] = useState(profile);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-  const [showReset, setShowReset] = useState(false);
-  const [tokenInput, setTokenInput] = useState(healthSyncToken ?? "");
-  const [testState, setTestState] = useState<"idle" | "testing" | "ok" | "error">("idle");
-  const [testMessage, setTestMessage] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  if (!hydrated) return <PageSkeleton />;
-
-  const heightParts = cmToFeetInches(form.heightCm);
-
-  function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    updateProfile(form);
-    setSavedAt(Date.now());
-    window.setTimeout(() => setSavedAt(null), 2000);
-  }
-
-  function handleReset() {
-    localStorage.removeItem("fitness-tracker-store");
-    // A full reload is intentional here: it's the simplest reliable way to
-    // clear the in-memory zustand store back to defaults after wiping storage.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = "/";
-  }
-
-  const webhookUrl = typeof window !== "undefined" ? `${window.location.origin}/api/health-sync` : "";
-
-  function handleSaveToken() {
-    setHealthSyncToken(tokenInput.trim() || null);
-    setTestState("idle");
-    setTestMessage(null);
-  }
-
-  async function handleTestConnection() {
-    if (!tokenInput.trim()) return;
-    setTestState("testing");
-    setTestMessage(null);
-    try {
-      const res = await fetch("/api/health-data", {
-        headers: { Authorization: `Bearer ${tokenInput.trim()}` },
-      });
-      if (res.ok) {
-        setTestState("ok");
-        setTestMessage("Connected -- this token works.");
-      } else if (res.status === 401) {
-        setTestState("error");
-        setTestMessage("Token was rejected. Double-check HEALTH_SYNC_TOKEN in Vercel matches this value.");
-      } else {
-        setTestState("error");
-        setTestMessage(`Request failed (${res.status}).`);
-      }
-    } catch {
-      setTestState("error");
-      setTestMessage("Could not reach the app's API route.");
-    }
-  }
-
-  function copyWebhookUrl() {
-    navigator.clipboard?.writeText(webhookUrl).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    });
-  }
-
+/** Text/number input that commits on blur, so typing doesn't fight the store. */
+function Commit({ value, onCommit, type = "text", ...rest }: { value: string | number; onCommit: (v: string) => void; type?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <div className="space-y-5 px-4 pt-6 pb-10 md:px-6">
-      <h1 className="text-2xl font-semibold text-text">Profile</h1>
-
-      <form onSubmit={handleSave} className="space-y-5">
-        <Card className="space-y-3">
-          <SectionHeading>About You</SectionHeading>
-          <Field label="Name">
-            <input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="input"
-            />
-          </Field>
-          <Field label={`Height (${heightParts})`}>
-            <input
-              type="range"
-              min={140}
-              max={210}
-              value={Math.round(form.heightCm)}
-              onChange={(e) => setForm({ ...form, heightCm: Number(e.target.value) })}
-              className="w-full accent-[var(--primary)]"
-            />
-          </Field>
-          <Field label="Starting weight (kg)">
-            <input
-              type="number"
-              step="0.1"
-              value={form.startingWeightKg}
-              onChange={(e) => setForm({ ...form, startingWeightKg: Number(e.target.value) })}
-              className="input"
-            />
-          </Field>
-          <Field label="Experience">
-            <select
-              value={form.experience}
-              onChange={(e) => setForm({ ...form, experience: e.target.value as typeof form.experience })}
-              className="input"
-            >
-              <option value="beginner">Beginner</option>
-              <option value="intermediate">Intermediate</option>
-              <option value="advanced">Advanced</option>
-            </select>
-          </Field>
-        </Card>
-
-        <Card className="space-y-3">
-          <SectionHeading>Program</SectionHeading>
-          <Field label="Environment">
-            <select
-              value={form.environment}
-              onChange={(e) => setForm({ ...form, environment: e.target.value as typeof form.environment })}
-              className="input"
-            >
-              <option value="home">Home</option>
-              <option value="gym">Gym</option>
-              <option value="outdoor">Outdoor</option>
-            </select>
-          </Field>
-          <div>
-            <p className="mb-1.5 text-sm font-medium text-text">Available equipment</p>
-            <div className="flex flex-wrap gap-2">
-              {equipmentOptions.map((opt) => {
-                const active = form.equipment.includes(opt);
-                return (
-                  <button
-                    type="button"
-                    key={opt}
-                    onClick={() =>
-                      setForm({
-                        ...form,
-                        equipment: active ? form.equipment.filter((e) => e !== opt) : [...form.equipment, opt],
-                      })
-                    }
-                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium capitalize ${
-                      active ? "bg-primary text-primary-foreground" : "border border-border text-text-muted"
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1.5 text-xs text-text-faint">The core weekly program stays equipment-free either way.</p>
-          </div>
-          <Field label="Workout preference">
-            <input
-              value={form.workoutPreference}
-              onChange={(e) => setForm({ ...form, workoutPreference: e.target.value })}
-              className="input"
-            />
-          </Field>
-          <Field label="Primary goal">
-            <textarea
-              value={form.primaryGoal}
-              onChange={(e) => setForm({ ...form, primaryGoal: e.target.value })}
-              rows={3}
-              className="input"
-            />
-          </Field>
-          <Field label="Daily step goal">
-            <input
-              type="number"
-              value={form.stepGoal}
-              onChange={(e) => setForm({ ...form, stepGoal: Number(e.target.value) })}
-              className="input"
-            />
-          </Field>
-        </Card>
-
-        <button type="submit" className="w-full rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
-          {savedAt ? "Saved ✓" : "Save Changes"}
-        </button>
-      </form>
-
-      <Card className="space-y-3">
-        <SectionHeading>Appearance</SectionHeading>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { value: "light", label: "Light", icon: Sun },
-            { value: "dark", label: "Dark", icon: Moon },
-            { value: "system", label: "System", icon: Laptop },
-          ].map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              onClick={() => setTheme(value)}
-              className={`flex flex-col items-center gap-1.5 rounded-xl border py-3 text-xs font-medium ${
-                theme === value ? "border-primary bg-primary-soft text-primary" : "border-border text-text-muted"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      <Card className="space-y-3">
-        <SectionHeading action={healthSyncToken ? <Pill tone="primary">Configured</Pill> : <Pill tone="neutral">Not set up</Pill>}>
-          Apple Health Sync
-        </SectionHeading>
-        <p className="text-sm text-text-muted">
-          A web app can&apos;t read Apple Health directly, so this connects through the{" "}
-          <span className="font-medium text-text">Health Auto Export</span> app: it reads Steps, Distance, Weight,
-          Heart Rate and Exercise Time from Health and POSTs them here on a schedule.
-        </p>
-
-        <div>
-          <label htmlFor="syncToken" className="mb-1 block text-sm font-medium text-text">
-            Sync token
-          </label>
-          <input
-            id="syncToken"
-            type="text"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="Paste the HEALTH_SYNC_TOKEN value"
-            className="input font-mono text-sm"
-          />
-          <p className="mt-1 text-xs text-text-faint">
-            Must match the <code>HEALTH_SYNC_TOKEN</code> environment variable set on this deployment.
-          </p>
-        </div>
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleSaveToken}
-            className="flex-1 rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground"
-          >
-            Save Token
-          </button>
-          <button
-            type="button"
-            onClick={handleTestConnection}
-            disabled={!tokenInput.trim() || testState === "testing"}
-            className="flex-1 rounded-full border border-border py-2.5 text-sm font-semibold text-text disabled:opacity-40"
-          >
-            {testState === "testing" ? "Testing…" : "Test Connection"}
-          </button>
-        </div>
-
-        {testMessage && (
-          <p className={`flex items-center gap-1.5 text-xs ${testState === "ok" ? "text-success" : "text-danger"}`}>
-            {testState === "ok" ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-            {testMessage}
-          </p>
-        )}
-
-        <div>
-          <p className="mb-1 text-sm font-medium text-text">Webhook URL</p>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 truncate rounded-lg bg-bg-subtle px-2.5 py-2 text-xs text-text">{webhookUrl}</code>
-            <button
-              type="button"
-              onClick={copyWebhookUrl}
-              aria-label="Copy webhook URL"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-text-muted"
-            >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          {copied && <p className="mt-1 text-xs text-success">Copied</p>}
-        </div>
-
-        {healthSyncToken && (
-          <button
-            type="button"
-            onClick={() => {
-              setHealthSyncToken(null);
-              setTokenInput("");
-              setTestState("idle");
-              setTestMessage(null);
-            }}
-            className="text-xs font-medium text-danger"
-          >
-            Remove saved token
-          </button>
-        )}
-      </Card>
-
-      <Card className="space-y-2">
-        <SectionHeading>Data</SectionHeading>
-        <p className="text-sm text-text-muted">All your data is stored privately on this device.</p>
-        {!showReset ? (
-          <button
-            type="button"
-            onClick={() => setShowReset(true)}
-            className="text-sm font-semibold text-danger"
-          >
-            Reset all data
-          </button>
-        ) : (
-          <div className="rounded-xl bg-danger-soft p-3">
-            <p className="text-sm font-medium text-danger">This permanently deletes your profile, history, and entries on this device.</p>
-            <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => setShowReset(false)} className="flex-1 rounded-full border border-border py-2 text-xs font-semibold text-text">
-                Cancel
-              </button>
-              <button type="button" onClick={handleReset} className="flex-1 rounded-full bg-danger py-2 text-xs font-semibold text-white">
-                Confirm Reset
-              </button>
-            </div>
-          </div>
-        )}
-      </Card>
-
-      <p className="px-2 text-center text-xs leading-relaxed text-text-faint">
-        This app is a fitness tracker, not a medical device, and does not diagnose medical conditions. Check with a
-        doctor before starting a new exercise program, especially if you have an existing health condition. Stop and
-        seek medical attention for chest pain, fainting, severe dizziness, severe shortness of breath, or severe pain.
-      </p>
-    </div>
+    <Input
+      {...rest}
+      type={type}
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft !== null && draft !== String(value)) onCommit(draft);
+        setDraft(null);
+      }}
+    />
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+const posNum = (s: string, min = 0, max = 100000) => {
+  const n = parseFloat(s);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+};
+
+export default function ProfilePage() {
+  const hydrated = useHydrated();
+  const data = useStore();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState("");
+  if (!hydrated) return <Loading />;
+  const { profile: p, targets: t, settings: s } = data;
+  const orig = originalScan(data);
+  const ov = orig.values;
+
+  const exportJson = async () => {
+    const d = exportData();
+    // Include uploaded scan photos and report files so a restore on a new phone is complete.
+    const ids = [...d.scans.flatMap((x) => x.imageIds), ...d.labs.flatMap((x) => x.fileIds ?? []), ...d.reports.flatMap((x) => x.fileIds)];
+    const files: Record<string, string> = {};
+    for (const id of ids) {
+      const v = await getImage(id).catch(() => undefined);
+      if (v) files[id] = v;
+    }
+    const blob = new Blob([JSON.stringify({ ...d, files })], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `my-fitness-journey-backup-${todayIso()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Safari needs the URL to stay alive briefly after the click.
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+    const n = Object.keys(files).length;
+    setMsg(`Backup downloaded${n ? ` (includes ${n} uploaded file${n === 1 ? "" : "s"})` : ""}.`);
+  };
+  const importJson = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const parsed = JSON.parse(await f.text());
+      if (!isAppData(parsed)) throw new Error("This file isn't a My Fitness Journey backup.");
+      if (!confirm("Replace all current data with this backup?")) return;
+      const { files, ...rest } = parsed as typeof parsed & { files?: Record<string, string> };
+      let n = 0;
+      for (const [id, url] of Object.entries(files ?? {})) {
+        if (typeof url === "string" && url.startsWith("data:")) {
+          await putImage(id, url);
+          n++;
+        }
+      }
+      data.importData(rest);
+      setMsg(`Backup restored${n ? ` with ${n} file${n === 1 ? "" : "s"}` : ""}.`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not read that file.");
+    }
+  };
+
   return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-medium text-text">{label}</span>
-      {children}
-    </label>
+    <div className="space-y-4">
+      <PageHeader title="Profile" subtitle="Your details, goals and targets. Everything is editable." />
+
+      <Card className="divide-y divide-border p-2 md:p-2">
+        <RowLink href="/profile/safety" icon={ShieldAlert} title="Medical safety" subtitle="Triglycerides, warning signs, exercise clearance" />
+        <RowLink href="/progress/inbody" icon={HeartPulse} title="Original InBody scan" subtitle={`${fmt(orig.date, { month: "short", day: "numeric", year: "numeric" })} · verify unclear values`} />
+      </Card>
+
+      <Card>
+        <CardTitle>Starting measurements (from your original InBody scan)</CardTitle>
+        <div className="grid grid-cols-2 gap-2 text-[15px] md:grid-cols-4">
+          {[
+            ["Weight", `${ov.weight?.value} lb`],
+            ["Body fat", `${ov.percentBodyFat?.value}%`],
+            ["Fat mass", `${ov.bodyFatMass?.value} lb`],
+            ["Skeletal muscle", `${ov.skeletalMuscleMass?.value} lb`],
+            ["Lean body mass", `${ov.leanBodyMass?.value} lb`],
+            ["Visceral fat level", `${ov.visceralFatLevel?.value}`],
+            ["BMI", `${ov.bmi?.value}`],
+            ["BMR (estimate)", `${ov.bmr?.value?.toLocaleString()} kcal/day`],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-xl bg-surface-2 p-2.5">
+              <p className="text-xs text-muted">{k}</p>
+              <p className="font-semibold">{v}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-faint">Baseline values are kept separate from future measurements. Correct them on the InBody History page.</p>
+      </Card>
+
+      <Card>
+        <CardTitle>About you</CardTitle>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Name (optional)">
+            <Commit value={p.name} onCommit={(v) => data.updateProfile({ name: v })} />
+          </Field>
+          <Field label="Gym">
+            <Commit value={p.gym} onCommit={(v) => data.updateProfile({ gym: v })} />
+          </Field>
+          <Field label="Age">
+            <Commit type="number" inputMode="numeric" value={p.age} onCommit={(v) => posNum(v, 10, 110) && data.updateProfile({ age: posNum(v)! })} />
+          </Field>
+          <Field label="Height (inches)" hint={`${Math.floor(p.heightIn / 12)} ft ${p.heightIn % 12} in`}>
+            <Commit type="number" inputMode="decimal" value={p.heightIn} onCommit={(v) => posNum(v, 40, 100) && data.updateProfile({ heightIn: posNum(v)! })} />
+          </Field>
+          <Field label="Current activity">
+            <Commit value={p.activity} onCommit={(v) => data.updateProfile({ activity: v })} />
+          </Field>
+          <Field label="Preferred workout time">
+            <Commit value={s.workoutTime} onCommit={(v) => data.updateSettings({ workoutTime: v })} />
+          </Field>
+          <Field label="Main goal">
+            <Commit value={p.mainGoal} onCommit={(v) => data.updateProfile({ mainGoal: v })} />
+          </Field>
+          <Field label="Medical notes">
+            <Commit value={p.medicalNotes} onCommit={(v) => data.updateProfile({ medicalNotes: v })} />
+          </Field>
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle>Program & goals</CardTitle>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="Program start date" hint={`Ends ${fmt(programEnd(p.programStart), { month: "short", day: "numeric", year: "numeric" })}`}>
+            <Commit type="date" value={p.programStart} onCommit={(v) => isValidIso(v) && data.updateProfile({ programStart: v })} />
+          </Field>
+          <Field label="6-month goal: low (lb)">
+            <Commit type="number" inputMode="decimal" value={p.goalWeightLow} onCommit={(v) => posNum(v, 100, 600) && data.updateProfile({ goalWeightLow: posNum(v)! })} />
+          </Field>
+          <Field label="6-month goal: high (lb)">
+            <Commit type="number" inputMode="decimal" value={p.goalWeightHigh} onCommit={(v) => posNum(v, 100, 600) && data.updateProfile({ goalWeightHigh: posNum(v)! })} />
+          </Field>
+          <Field label="Daily step goal">
+            <Commit type="number" inputMode="numeric" value={s.stepGoal} onCommit={(v) => posNum(v, 1000, 40000) && data.updateSettings({ stepGoal: posNum(v)! })} />
+          </Field>
+          <Field label="Daily water goal (ml)">
+            <Commit type="number" inputMode="numeric" value={s.waterGoalMl} onCommit={(v) => posNum(v, 500, 8000) && data.updateSettings({ waterGoalMl: posNum(v)! })} />
+          </Field>
+          <Field label="Weight increase step (lb)" hint="Used for 'add weight' suggestions">
+            <Commit type="number" inputMode="decimal" value={s.weightIncrementLb} onCommit={(v) => posNum(v, 1, 25) && data.updateSettings({ weightIncrementLb: posNum(v)! })} />
+          </Field>
+        </div>
+        <label className="mt-3 flex min-h-11 items-center gap-2 text-[15px]">
+          <input type="checkbox" checked={s.setProgression === "hold-two"} onChange={(e) => data.updateSettings({ setProgression: e.target.checked ? "hold-two" : "auto" })} className="h-5 w-5 accent-[var(--primary)]" />
+          Stay at 2 sets per exercise (turn off to allow 3 sets from week 5 when sessions feel manageable)
+        </label>
+      </Card>
+
+      <Card>
+        <span id="targets" className="block -translate-y-20" aria-hidden />
+        <CardTitle>Nutrition targets</CardTitle>
+        <Notice>
+          {t.source} Adjust these after your medical review. Your InBody report&apos;s handwritten notes list {SCAN_SHEET_TARGETS.calories.toLocaleString()} kcal · {SCAN_SHEET_TARGETS.protein} g protein ·{" "}
+          {SCAN_SHEET_TARGETS.carbs} g carbs · {SCAN_SHEET_TARGETS.fat} g fat; the app&apos;s default protein is lower to avoid very high protein intake unless your clinician recommends it.
+        </Notice>
+        <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
+          {(
+            [
+              ["calories", "Calories (kcal)", 1200, 5000],
+              ["protein", "Protein (g)", 40, 300],
+              ["carbs", "Carbs (g)", 50, 500],
+              ["fat", "Fat (g)", 20, 200],
+              ["fiber", "Fiber (g, at least)", 10, 80],
+              ["addedSugarMax", "Added sugar (g, max)", 0, 100],
+            ] as const
+          ).map(([k, label, min, max]) => (
+            <Field key={k} label={label}>
+              <Commit type="number" inputMode="numeric" value={t[k]} onCommit={(v) => posNum(v, min, max) !== null && data.updateTargets({ [k]: posNum(v, min, max)!, source: "Edited by you." })} />
+            </Field>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => data.updateTargets({ ...SCAN_SHEET_TARGETS, source: "Values from the handwritten notes on your InBody report." })}>
+            Use scan-sheet values
+          </Button>
+        </div>
+        <label className="mt-3 flex min-h-11 items-center gap-2 text-[15px]">
+          <input type="checkbox" checked={t.reviewedByClinician} onChange={(e) => data.updateTargets({ reviewedByClinician: e.target.checked })} className="h-5 w-5 accent-[var(--primary)]" />
+          These targets have been reviewed with my doctor or dietitian
+        </label>
+      </Card>
+
+      <Card>
+        <CardTitle>Appearance</CardTitle>
+        <ThemeToggle />
+      </Card>
+
+      <Card>
+        <CardTitle>Your data</CardTitle>
+        <p className="text-[15px] text-muted">
+          Data is saved in this browser on this device. Export a backup regularly (especially before clearing Safari data or switching phones), and restore it on any device.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={exportJson}>
+            <Download className="h-4 w-4" aria-hidden /> Export backup
+          </Button>
+          <Button variant="secondary" onClick={() => fileRef.current?.click()}>
+            <Upload className="h-4 w-4" aria-hidden /> Restore backup
+          </Button>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" onChange={(e) => importJson(e.target.files?.[0])} />
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (confirm("Erase all logged data and return to the original scan baseline? This can't be undone (export a backup first).")) {
+                data.resetAll();
+                setMsg("All data reset.");
+              }
+            }}
+          >
+            Reset all data
+          </Button>
+        </div>
+        {msg && (
+          <p className="mt-2 text-sm text-muted" aria-live="polite">
+            {msg}
+          </p>
+        )}
+      </Card>
+      <p className="px-1 text-xs text-faint">My Fitness Journey is a fitness and wellness tracker, not a medical diagnostic tool.</p>
+    </div>
   );
 }

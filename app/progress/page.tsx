@@ -1,185 +1,143 @@
 "use client";
 
-import Link from "next/link";
-import { ChevronRight, HeartPulse } from "lucide-react";
-import { useAppStore } from "@/lib/store/useAppStore";
-import { useHasHydrated } from "@/lib/store/useHasHydrated";
-import { buildWeeklyReview } from "@/lib/coach";
-import { getWeekDates, round1, startOfWeekIso } from "@/lib/utils";
-import { Card, BarMeter, Pill, SectionHeading } from "@/components/ui";
-import { PageSkeleton } from "@/components/Skeleton";
-import { EmptyState } from "@/components/EmptyState";
-import { useHealthMetrics } from "@/lib/useHealthMetrics";
-import { mergeStepEntries, mergeWeightEntries, latestHeartRate, totalExerciseMinutes } from "@/lib/mergeHealth";
-import { daysAgoIso } from "@/lib/utils";
+import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ClipboardList, Flag, History, NotebookPen } from "lucide-react";
+import { ChartKey, TrendChart } from "@/components/TrendChart";
+import { Card, CardTitle, Empty, Loading, PageHeader, RowLink, Stat } from "@/components/ui";
+import { exercises } from "@/lib/data/exercises";
+import { fmt } from "@/lib/date";
+import { useHydrated, useToday } from "@/lib/hooks";
+import { round } from "@/lib/nutrition";
+import { consistencySeries, currentWeight, scanSeries, startWeight, strengthSeries, trigSeries, waistSeries, weightSeries } from "@/lib/progress";
+import { milestoneFor } from "@/lib/schedule";
+import { useStore } from "@/lib/store";
+
+const strengthExercises = exercises.filter((e) => e.log === "weight-reps");
 
 export default function ProgressPage() {
-  const hydrated = useHasHydrated();
-  const profile = useAppStore((s) => s.profile);
-  const history = useAppStore((s) => s.workoutHistory);
-  const manualSteps = useAppStore((s) => s.stepEntries);
-  const manualWeights = useAppStore((s) => s.weightEntries);
-  const health = useHealthMetrics();
+  const hydrated = useHydrated();
+  const today = useToday();
+  const data = useStore();
+  const [exId, setExId] = useState(strengthExercises[0].id);
+  if (!hydrated || !today) return <Loading />;
 
-  if (!hydrated) return <PageSkeleton />;
-
-  const stepEntries = mergeStepEntries(manualSteps, health.rows);
-  const weightEntries = mergeWeightEntries(manualWeights, health.rows);
-  const restingHr = latestHeartRate(health.rows, "resting_heart_rate");
-  const walkingHr = latestHeartRate(health.rows, "walking_heart_rate");
-  const weeklyExerciseMinutes = totalExerciseMinutes(health.rows, daysAgoIso(7));
-
-  const hasAnyData = history.length > 0 || stepEntries.length > 0 || weightEntries.length > 0;
-  const review = buildWeeklyReview(profile, history, stepEntries, weightEntries);
-
-  const weekDates = getWeekDates(startOfWeekIso());
-  const weekSteps = stepEntries.filter((s) => weekDates.includes(s.date));
-  const weekWeights = weightEntries.filter((w) => weekDates.includes(w.date)).sort((a, b) => a.date.localeCompare(b.date));
-  const walkingSessions = history.filter((h) => weekDates.includes(h.date) && h.workoutName.toLowerCase().includes("walk")).length;
-
-  const stepGoalPercent = weekSteps.length
-    ? Math.round((weekSteps.filter((s) => s.steps >= profile.stepGoal).length / 7) * 100)
-    : 0;
+  const ws = weightSeries(data);
+  const waist = waistSeries(data);
+  const pbf = scanSeries(data, "percentBodyFat");
+  const smm = scanSeries(data, "skeletalMuscleMass");
+  const trig = trigSeries(data);
+  const strength = strengthSeries(data, exId);
+  const cons = consistencySeries(data, today);
+  const start = startWeight(data);
+  const cur = currentWeight(data);
+  const lost = cur ? start - cur.value : 0;
+  const ms = milestoneFor(data.profile.programStart, today);
 
   return (
-    <div className="space-y-6 px-4 pt-6 md:px-6">
-      <h1 className="text-2xl font-semibold text-text">Weekly Progress</h1>
+    <div className="space-y-4">
+      <PageHeader title="Progress" subtitle="Measured values (scale, tape, labs) are shown separately from InBody estimates." />
 
-      {!hasAnyData ? (
-        <EmptyState
-          icon={HeartPulse}
-          title="No activity yet this week"
-          description="Complete a workout or log your steps and weight to see your progress here."
-          actionLabel="Start a Workout"
-          actionHref="/workout"
-        />
-      ) : (
-        <>
-          <div>
-            <SectionHeading>Activity</SectionHeading>
-            <div className="grid grid-cols-2 gap-3">
-              <StatCard label="Avg steps/day" value={review.avgSteps.toLocaleString()} />
-              <StatCard label="Exercise minutes" value={`${review.exerciseMinutes} min`} />
-              <StatCard label="Workout sessions" value={`${review.workoutsCompleted}`} />
-              <StatCard label="Walking sessions" value={`${walkingSessions}`} />
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <Stat label="Starting weight" value={`${start} lb`} sub="Original InBody scan" />
+        <Stat label="Current weight" value={cur ? `${cur.value} lb` : "—"} sub={cur ? fmt(cur.date) : "No weigh-ins yet"} />
+        <Stat label="Weight lost" value={cur ? `${round(lost, 1)} lb` : "—"} sub={cur ? `${round((lost / start) * 100, 1)}% of start` : ""} tone={lost > 0 ? "good" : "neutral"} />
+        <Stat label="Waist" value={waist.length ? `${waist[waist.length - 1].value} in` : "—"} sub={waist.length > 1 ? `${round(waist[waist.length - 1].value - waist[0].value, 1)} in since first` : "Measure weekly"} />
+        <Stat label="Body fat (InBody)" value={pbf.length ? `${pbf[pbf.length - 1].value}%` : "—"} sub={pbf.length > 1 ? `${round(pbf[pbf.length - 1].value - pbf[0].value, 1)} pts vs original` : "Estimate · rescan to see trend"} />
+        <Stat label="Muscle (SMM)" value={smm.length ? `${smm[smm.length - 1].value} lb` : "—"} sub={smm.length > 1 ? `${round(smm[smm.length - 1].value - smm[0].value, 1)} lb vs original` : "Estimate"} />
+        <Stat label="Milestone" value={`Month ${ms.month}`} sub={ms.title} />
+        <Stat label="Workouts done" value={Object.values(data.workoutLogs).filter((w) => w.status === "completed").length} sub="Since start" />
+      </div>
+
+      <Card className="divide-y divide-border p-2 md:p-2">
+        <RowLink href="/progress/inbody" icon={History} title="InBody history" subtitle="Original scan vs current, upload future scans, fix unverified values" />
+        <RowLink href="/progress/log" icon={NotebookPen} title="Log measurements, labs & reports" subtitle="Weight, waist, lipid panel, upload health reports (photo/PDF)" />
+        <RowLink href="/progress/review" icon={ClipboardList} title="Weekly review & check-in" subtitle="Analyze any week and update next week's workouts and meals" />
+        <RowLink href="/progress/timeline" icon={Flag} title="Six-month timeline" subtitle="Monthly milestones" />
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardTitle>Weight (lb)</CardTitle>
+          <TrendChart points={ws} unit="lb" goalBand={[data.profile.goalWeightLow, data.profile.goalWeightHigh]} goalLabel="6-month range" />
+          <ChartKey kinds={ws.map((p) => p.kind)} />
+        </Card>
+        <Card>
+          <CardTitle>Waist circumference (in)</CardTitle>
+          <TrendChart points={waist} unit="in" emptyText="No waist measurements yet — add one in Log measurements" />
+          {waist.length > 0 && <ChartKey kinds={["measured"]} />}
+        </Card>
+        <Card>
+          <CardTitle>Body-fat percentage (InBody estimate)</CardTitle>
+          <TrendChart points={pbf} unit="%" />
+          <ChartKey kinds={pbf.map((p) => p.kind)} />
+          <p className="mt-1 text-xs text-faint">Bioelectrical impedance estimates vary with hydration, food and time of day.</p>
+        </Card>
+        <Card>
+          <CardTitle>Skeletal muscle mass (InBody estimate, lb)</CardTitle>
+          <TrendChart points={smm} unit="lb" />
+          <ChartKey kinds={smm.map((p) => p.kind)} />
+        </Card>
+        <Card>
+          <CardTitle>Workout consistency (completed per week)</CardTitle>
+          {cons.length ? (
+            <div className="h-[220px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={cons.map((c) => ({ ...c, label: fmt(c.week) }))} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: "var(--text-muted)", fontSize: 12 }} stroke="var(--border)" />
+                  <YAxis allowDecimals={false} domain={[0, 5]} tick={{ fill: "var(--text-muted)", fontSize: 12 }} stroke="var(--border)" />
+                  <Tooltip
+                    cursor={{ fill: "var(--surface-2)" }}
+                    content={({ active, payload }) =>
+                      active && payload?.length ? (
+                        <div className="rounded-lg border border-border bg-surface px-3 py-2 text-sm shadow-md">
+                          <p className="font-semibold">Week of {payload[0].payload.label}</p>
+                          <p className="text-muted">
+                            {payload[0].payload.workouts} of {payload[0].payload.planned} workouts
+                          </p>
+                          <p className="text-muted">Checklist avg {payload[0].payload.habits}%</p>
+                        </div>
+                      ) : null
+                    }
+                  />
+                  <Bar dataKey="workouts" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-          </div>
-
-          <div>
-            <SectionHeading
-              action={
-                health.hasToken && <Pill tone="primary">Synced</Pill>
-              }
-            >
-              Fitness
-            </SectionHeading>
-            {restingHr != null || walkingHr != null || weeklyExerciseMinutes > 0 ? (
-              <div className="grid grid-cols-3 gap-3">
-                <StatCard label="Resting HR" value={restingHr != null ? `${Math.round(restingHr)} bpm` : "—"} />
-                <StatCard label="Walking HR" value={walkingHr != null ? `${Math.round(walkingHr)} bpm` : "—"} />
-                <StatCard label="Exercise (7d)" value={`${weeklyExerciseMinutes} min`} />
-              </div>
-            ) : (
-              <Card className="text-center text-sm text-text-muted">
-                <p>Resting heart rate, walking heart rate, and exercise minutes will appear here once Apple Health is syncing.</p>
-                <p className="mt-2 text-xs text-text-faint">
-                  {health.hasToken
-                    ? "Connected — no readings synced yet."
-                    : "Set up Apple Health sync from Profile to populate this."}
-                </p>
-              </Card>
-            )}
-          </div>
-
-          <div>
-            <SectionHeading
-              action={
-                <Link href="/progress/weight" className="text-xs font-semibold text-primary">
-                  Details
-                </Link>
-              }
-            >
-              Weight
-            </SectionHeading>
-            <Card>
-              {weekWeights.length === 0 ? (
-                <p className="text-sm text-text-muted">No weight logged this week yet.</p>
-              ) : (
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div>
-                    <p className="text-xs text-text-muted">Start</p>
-                    <p className="font-semibold text-text">{weekWeights[0].weightKg} kg</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-text-muted">Now</p>
-                    <p className="font-semibold text-text">{weekWeights.at(-1)!.weightKg} kg</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-text-muted">Change</p>
-                    <p className={`font-semibold ${review.weightChangeKg && review.weightChangeKg < 0 ? "text-success" : "text-text"}`}>
-                      {review.weightChangeKg != null
-                        ? `${review.weightChangeKg > 0 ? "+" : ""}${round1(review.weightChangeKg)} kg`
-                        : "—"}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <div>
-            <SectionHeading>Consistency</SectionHeading>
-            <Card className="space-y-4">
-              <BarMeter value={review.workoutCompletionPercent} label="Workout completion" />
-              <BarMeter value={stepGoalPercent} label="Step target" color="accent" />
-            </Card>
-          </div>
-
-          <div>
-            <SectionHeading>Your Week</SectionHeading>
-            <Card>
-              <p className="font-semibold text-text">
-                {review.workoutsCompleted} workout{review.workoutsCompleted === 1 ? "" : "s"} completed
-              </p>
-              <p className="mt-1 text-sm text-text-muted">
-                Average steps: {review.avgSteps.toLocaleString()}/day · Exercise time: {review.exerciseMinutes} min ·
-                Completion: {review.workoutCompletionPercent}%
-              </p>
-
-              <div className="mt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-success">What went well</p>
-                <ul className="mt-1.5 space-y-1 text-sm text-text">
-                  {review.wentWell.map((w, i) => (
-                    <li key={i}>• {w}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="mt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-primary">Next week</p>
-                <ul className="mt-1.5 space-y-1 text-sm text-text">
-                  {review.nextWeek.map((w, i) => (
-                    <li key={i}>• {w}</li>
-                  ))}
-                </ul>
-              </div>
-            </Card>
-          </div>
-        </>
-      )}
-
-      <Link href="/progress/history" className="flex items-center justify-between rounded-2xl px-1 py-2 text-sm font-medium text-primary">
-        Workout History
-        <ChevronRight className="h-4 w-4" />
-      </Link>
+          ) : (
+            <Empty title="No weeks yet">Your program starts {fmt(data.profile.programStart)}.</Empty>
+          )}
+        </Card>
+        <Card>
+          <CardTitle
+            action={
+              <select value={exId} onChange={(e) => setExId(e.target.value)} className="min-h-10 rounded-xl border border-border bg-surface px-2 text-sm" aria-label="Exercise">
+                {strengthExercises.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            }
+          >
+            Strength (heaviest set, lb)
+          </CardTitle>
+          <TrendChart points={strength.map((p) => ({ ...p, kind: "measured" as const, label: "Logged workout" }))} unit="lb" decimals={0} emptyText="Log weights in your workouts to see progress" />
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardTitle>Triglycerides (mg/dL)</CardTitle>
+          <TrendChart points={trig} unit="mg/dL" decimals={0} refLine={{ y: 500, label: "500 mg/dL" }} />
+          <ul className="mt-2 space-y-0.5 text-xs text-muted">
+            {trig.map((t) => (
+              <li key={t.date + t.value}>
+                {t.value} mg/dL · {t.label?.includes("month") ? fmt(t.date, { month: "long", year: "numeric" }) + " (day not recorded)" : fmt(t.date, { month: "short", day: "numeric", year: "numeric" })}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-faint">Lab values are shown as entered. This app doesn&apos;t interpret results or attribute changes to diet or exercise — review them with your doctor.</p>
+        </Card>
+      </div>
     </div>
-  );
-}
-
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <Card>
-      <p className="text-xs text-text-muted">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-text">{value}</p>
-    </Card>
   );
 }
