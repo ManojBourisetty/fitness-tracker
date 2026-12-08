@@ -1,0 +1,185 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { ChevronLeft, Trash2 } from "lucide-react";
+import { Badge, Button, Card, CardTitle, Empty, Field, Input, Loading, Notice, PageHeader } from "@/components/ui";
+import { fmt, isValidIso } from "@/lib/date";
+import { useHydrated, useToday } from "@/lib/hooks";
+import { useStore } from "@/lib/store";
+
+const num = (s: string) => {
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+export default function LogPage() {
+  const hydrated = useHydrated();
+  const today = useToday();
+  if (!hydrated || !today) return <Loading />;
+  return (
+    <div className="space-y-4">
+      <Link href="/progress" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
+        <ChevronLeft className="h-4 w-4" aria-hidden /> Progress
+      </Link>
+      <PageHeader title="Log measurements & labs" subtitle="Everything here is a measured value you enter yourself." />
+      <MeasurementForm today={today} />
+      <LabForm today={today} />
+    </div>
+  );
+}
+
+function MeasurementForm({ today }: { today: string }) {
+  const { measurements, addMeasurement, deleteMeasurement } = useStore();
+  const [date, setDate] = useState(today);
+  const [w, setW] = useState("");
+  const [waist, setWaist] = useState("");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+
+  const save = () => {
+    const wv = num(w);
+    const xv = num(waist);
+    if (!isValidIso(date)) return setErr("Pick a valid date.");
+    if (date > today) return setErr("Date can't be in the future.");
+    if (wv == null && xv == null) return setErr("Enter a weight and/or waist.");
+    if (wv != null && (wv < 70 || wv > 700)) return setErr("Weight looks off — enter pounds.");
+    if (xv != null && (xv < 15 || xv > 90)) return setErr("Waist looks off — enter inches.");
+    addMeasurement({ date, weightLb: wv, waistIn: xv, note: note || undefined });
+    setW("");
+    setWaist("");
+    setNote("");
+    setErr("");
+  };
+
+  return (
+    <Card>
+      <CardTitle>Weight & waist</CardTitle>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Field label="Date">
+          <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="Weight (lb)">
+          <Input type="number" inputMode="decimal" step="0.1" value={w} onChange={(e) => setW(e.target.value)} />
+        </Field>
+        <Field label="Waist (in)" hint="At the belly button, relaxed">
+          <Input type="number" inputMode="decimal" step="0.1" value={waist} onChange={(e) => setWaist(e.target.value)} />
+        </Field>
+        <Field label="Note (optional)">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+      {err && <p className="mt-2 text-sm text-danger" role="alert">{err}</p>}
+      <Button className="mt-3" onClick={save}>
+        Save measurement
+      </Button>
+
+      <h3 className="mb-1 mt-5 text-sm font-semibold uppercase tracking-wide text-muted">History</h3>
+      {measurements.length === 0 ? (
+        <Empty title="No measurements yet">Your starting weight comes from the original InBody scan.</Empty>
+      ) : (
+        <ul className="divide-y divide-border">
+          {[...measurements].reverse().map((m) => (
+            <li key={m.id} className="flex items-center gap-2 py-2 text-[15px]">
+              <span className="w-24 shrink-0 text-muted">{fmt(m.date, { month: "short", day: "numeric", year: "2-digit" })}</span>
+              <span className="flex-1">
+                {m.weightLb != null && <span className="mr-3 font-semibold">{m.weightLb} lb</span>}
+                {m.waistIn != null && <span className="font-semibold">{m.waistIn} in waist</span>}
+                {m.note && <span className="block text-xs text-muted">{m.note}</span>}
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => confirm("Delete this entry?") && deleteMeasurement(m.id)} aria-label="Delete entry">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function LabForm({ today }: { today: string }) {
+  const { labs, addLab, deleteLab } = useStore();
+  const [date, setDate] = useState(today);
+  const [tg, setTg] = useState("");
+  const [tc, setTc] = useState("");
+  const [ldl, setLdl] = useState("");
+  const [hdl, setHdl] = useState("");
+  const [fasting, setFasting] = useState(true);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+
+  const save = () => {
+    if (!isValidIso(date) || date > today) return setErr("Pick a valid date (not in the future).");
+    const v = { triglycerides: num(tg), totalCholesterol: num(tc), ldl: num(ldl), hdl: num(hdl) };
+    if (Object.values(v).every((x) => x == null)) return setErr("Enter at least one value.");
+    if (Object.values(v).some((x) => x != null && (x <= 0 || x > 10000))) return setErr("Values should be in mg/dL.");
+    addLab({ date, datePrecision: "day", fasting, note: note || undefined, ...v });
+    setTg("");
+    setTc("");
+    setLdl("");
+    setHdl("");
+    setNote("");
+    setErr("");
+  };
+
+  return (
+    <Card>
+      <span id="labs" className="block -translate-y-20" aria-hidden />
+      <CardTitle>Lab results (lipid panel)</CardTitle>
+      <Notice tone="warn">Triglycerides at or above 500 mg/dL need prompt medical follow-up. Results are stored as entered — the app does not interpret them.</Notice>
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
+        <Field label="Test date">
+          <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="Triglycerides (mg/dL)">
+          <Input type="number" inputMode="numeric" value={tg} onChange={(e) => setTg(e.target.value)} />
+        </Field>
+        <Field label="Total cholesterol">
+          <Input type="number" inputMode="numeric" value={tc} onChange={(e) => setTc(e.target.value)} />
+        </Field>
+        <Field label="LDL">
+          <Input type="number" inputMode="numeric" value={ldl} onChange={(e) => setLdl(e.target.value)} />
+        </Field>
+        <Field label="HDL">
+          <Input type="number" inputMode="numeric" value={hdl} onChange={(e) => setHdl(e.target.value)} />
+        </Field>
+        <Field label="Note">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lab name, doctor's comments…" />
+        </Field>
+      </div>
+      <label className="mt-2 flex min-h-11 items-center gap-2 text-[15px]">
+        <input type="checkbox" checked={fasting} onChange={(e) => setFasting(e.target.checked)} className="h-5 w-5 accent-[var(--primary)]" /> Fasting test
+      </label>
+      {err && <p className="mt-2 text-sm text-danger" role="alert">{err}</p>}
+      <Button className="mt-2" onClick={save}>
+        Save lab result
+      </Button>
+
+      <h3 className="mb-1 mt-5 text-sm font-semibold uppercase tracking-wide text-muted">History</h3>
+      <ul className="divide-y divide-border">
+        {[...labs].reverse().map((l) => (
+          <li key={l.id} className="flex items-start gap-2 py-2 text-[15px]">
+            <span className="w-28 shrink-0 text-muted">{l.datePrecision === "month" ? fmt(l.date, { month: "short", year: "numeric" }) : fmt(l.date, { month: "short", day: "numeric", year: "numeric" })}</span>
+            <span className="flex-1">
+              {l.triglycerides != null && <span className="mr-3 font-semibold">TG {l.triglycerides}</span>}
+              {l.totalCholesterol != null && <span className="mr-3">TC {l.totalCholesterol}</span>}
+              {l.ldl != null && <span className="mr-3">LDL {l.ldl}</span>}
+              {l.hdl != null && <span className="mr-3">HDL {l.hdl}</span>}
+              <span className="ml-1 inline-flex gap-1">
+                {l.isBaseline && <Badge tone="warn">Last reported (baseline)</Badge>}
+                {l.fasting && <Badge>Fasting</Badge>}
+              </span>
+              {l.note && <span className="block text-xs text-muted">{l.note}</span>}
+            </span>
+            {!l.isBaseline && (
+              <Button size="sm" variant="ghost" onClick={() => confirm("Delete this lab result?") && deleteLab(l.id)} aria-label="Delete lab result">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

@@ -1,165 +1,169 @@
-// Core data model for the fitness tracker.
-// Nothing here should be hard-coded into UI components -- pages read from
-// lib/data and lib/store instead, so new programs/exercises are pure data changes.
+// Core data model for My Fitness Journey.
+// Static plan content lives in lib/data/*; everything the user records lives
+// in the persisted store (lib/store.ts) using these types.
 
-export type AnimationPattern =
-  | "march"
-  | "march-arms"
-  | "arm-circle"
-  | "hip-circle"
-  | "ankle-circle"
-  | "squat"
-  | "wall-pushup"
-  | "bridge"
-  | "knee-raise"
-  | "bird-dog"
-  | "calf-raise"
-  | "hip-extension"
-  | "dead-bug"
-  | "side-step"
-  | "step-touch"
-  | "mobility"
-  | "walk"
-  | "rest";
+export type IsoDate = string; // "YYYY-MM-DD" in the user's local time zone
 
-export type ExerciseCategory =
-  | "warmup"
-  | "strength"
-  | "cardio"
-  | "mobility"
-  | "core";
+/* ------------------------------------------------------------------ */
+/* InBody scans                                                        */
+/* ------------------------------------------------------------------ */
 
-export type Exercise = {
-  id: string;
-  name: string;
-  category: ExerciseCategory;
-  /** 1 (very easy) - 5 (advanced). The initial program only uses 1-2. */
-  difficulty: 1 | 2 | 3 | 4 | 5;
-  equipment: string[];
-  instructions: string[];
-  commonMistakes: string[];
-  modification?: string;
-  /** Default target reps, when the exercise is rep-based. */
-  reps?: number;
-  /** Default target duration in seconds, when the exercise is time-based. */
-  duration?: number;
-  animation: AnimationPattern;
-};
-
-export type WorkoutExercise = {
-  exerciseId: string;
-  sets: number;
-  reps?: number;
-  duration?: number;
-  /** Rest in seconds after this exercise. 0/undefined = no rest screen. */
-  restSeconds?: number;
-};
-
-export type WorkoutSection = {
-  title: string;
-  rounds: number;
-  items: WorkoutExercise[];
-};
-
-export type WorkoutType = "strength" | "cardio" | "walk" | "recovery" | "rest";
-
-export type Workout = {
-  id: string;
-  /** 0 = Sunday ... 6 = Saturday, matches Date#getDay() */
-  day: number;
-  dayLabel: string;
-  name: string;
-  type: WorkoutType;
-  duration: number;
-  sections: WorkoutSection[];
-  description?: string;
-  notes?: string;
-};
-
-export type UserProfile = {
-  name: string;
-  heightCm: number;
-  startingWeightKg: number;
-  environment: "home" | "gym" | "outdoor";
-  equipment: string[];
-  experience: "beginner" | "intermediate" | "advanced";
-  primaryGoal: string;
-  workoutPreference: string;
-  stepGoal: number;
-  programStartDate: string; // ISO date
-  theme: "light" | "dark" | "system";
-};
-
-export type DataSource = "manual" | "apple-health";
-
-export type WeightEntry = {
-  id: string;
-  date: string; // ISO date (yyyy-mm-dd)
-  weightKg: number;
+export type ScanValue = {
+  value: number | null;
+  unit: string;
+  /** false = could not be read with confidence from the source; shown as "Unverified". */
+  verified: boolean;
   note?: string;
-  source: DataSource;
-  createdAt: string;
 };
 
-export type StepEntry = {
+export type InBodyScan = {
   id: string;
-  date: string; // ISO date (yyyy-mm-dd)
-  steps: number;
-  distanceKm?: number;
-  durationMin?: number;
-  source: DataSource;
-  createdAt: string;
-};
-
-export type CompletedExerciseLog = {
-  exerciseId: string;
-  setsCompleted: number;
-  targetSets: number;
-};
-
-export type WorkoutHistoryEntry = {
-  id: string;
-  workoutId: string;
-  workoutName: string;
-  date: string; // ISO date
-  startedAt: string;
-  finishedAt: string;
-  durationSeconds: number;
-  exercisesCompleted: number;
-  exercisesTotal: number;
-  roundsCompleted: number;
-  roundsTotal: number;
-  completionPercent: number;
-  difficulty?: 1 | 2 | 3 | 4 | 5;
+  date: IsoDate;
+  time?: string;
+  /** The first paper report the app was seeded from. Never overwritten by later scans. */
+  isOriginal: boolean;
+  source: "original-paper-report" | "manual-entry";
+  /** Scan photos stored in IndexedDB (see lib/imageStore.ts). */
+  imageIds: string[];
+  values: Record<string, ScanValue>;
   notes?: string;
-  exerciseLog: CompletedExerciseLog[];
+  createdAt: string;
 };
 
-export type HealthMetricKey =
+/* ------------------------------------------------------------------ */
+/* Measurements & labs                                                 */
+/* ------------------------------------------------------------------ */
+
+export type BodyMeasurement = {
+  id: string;
+  date: IsoDate;
+  weightLb?: number;
+  waistIn?: number;
+  note?: string;
+  createdAt: string;
+};
+
+export type LabResult = {
+  id: string;
+  date: IsoDate;
+  /** "month" when only the month is known (e.g. the Feb 2026 baseline). */
+  datePrecision: "day" | "month";
+  triglycerides?: number; // mg/dL
+  totalCholesterol?: number;
+  ldl?: number;
+  hdl?: number;
+  fasting?: boolean;
+  isBaseline?: boolean;
+  note?: string;
+  createdAt: string;
+};
+
+/* ------------------------------------------------------------------ */
+/* Workouts                                                            */
+/* ------------------------------------------------------------------ */
+
+export type WorkoutStatus = "planned" | "in-progress" | "completed" | "skipped" | "rescheduled";
+
+export type SetLog = { weight?: number; reps?: number; minutes?: number; done: boolean };
+
+export type ExerciseLog = {
+  sets: SetLog[];
+  difficulty?: "easy" | "right" | "hard";
+  note?: string;
+};
+
+export type WorkoutLog = {
+  date: IsoDate;
+  templateId: string;
+  status: WorkoutStatus;
+  rescheduledTo?: IsoDate;
+  startedAt?: string;
+  /** Accumulated seconds from previous start/pause cycles. */
+  elapsedSec: number;
+  /** When running, the ISO timestamp the current segment started. */
+  runningSince?: string;
+  finishedAt?: string;
+  exercises: Record<string, ExerciseLog>;
+  warmupDone?: boolean;
+  notes?: string;
+};
+
+export type ScheduleOverride = { templateId: string; fromDate?: IsoDate };
+
+/* ------------------------------------------------------------------ */
+/* Habits                                                              */
+/* ------------------------------------------------------------------ */
+
+export type HabitKey =
+  | "workout"
+  | "cardio"
+  | "meals"
+  | "protein"
+  | "fiber"
+  | "water"
+  | "sleep"
   | "steps"
-  | "distance_km"
-  | "weight_kg"
-  | "resting_heart_rate"
-  | "walking_heart_rate"
-  | "exercise_minutes";
+  | "weight"
+  | "waist";
 
-/** A single synced Apple Health data point, as read back from Supabase. */
-export type HealthMetricRow = {
-  metric: HealthMetricKey;
-  date: string; // ISO date
-  value: number;
-  source: string;
-  updated_at: string;
+export type DailyHabits = {
+  checks: Partial<Record<HabitKey, boolean>>;
+  waterMl: number;
+  steps?: number;
+  sleepHours?: number;
+  energy?: number; // 1-5
+  hunger?: number; // 1-5
+  soreness?: number; // 1-5
+  difficulty?: number; // 1-5
+  notes?: string;
 };
 
-/** In-progress workout session, persisted so a refresh/close doesn't lose state. */
-export type ActiveWorkoutSession = {
-  workoutId: string;
-  startedAt: string;
-  /** Index into the workout's flattened (section x round x exercise) step list. */
-  stepIndex: number;
-  status: "active" | "resting" | "paused";
-  restEndsAt?: string;
-  /** Exercise ids skipped so far this session, for the completion summary. */
-  skipped: string[];
+/* ------------------------------------------------------------------ */
+/* Nutrition                                                           */
+/* ------------------------------------------------------------------ */
+
+export type MealSlot = "breakfast" | "lunch" | "dinner" | "snack1" | "snack2";
+
+export type MealItem = { foodId: string; grams: number };
+
+export type NutritionTargets = {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  addedSugarMax: number;
+  /** Who set these values — shown next to the targets. */
+  source: string;
+  reviewedByClinician: boolean;
+};
+
+/* ------------------------------------------------------------------ */
+/* Profile & settings                                                  */
+/* ------------------------------------------------------------------ */
+
+export type Profile = {
+  name: string;
+  age: number;
+  sex: "male" | "female";
+  heightIn: number;
+  gym: string;
+  activity: string;
+  mainGoal: string;
+  medicalNotes: string;
+  programStart: IsoDate;
+  goalWeightLow: number;
+  goalWeightHigh: number;
+  longTermGoalWeight?: number;
+};
+
+export type Settings = {
+  medicalClearance: boolean;
+  clearanceNote: string;
+  setProgression: "auto" | "hold-two";
+  weightIncrementLb: number;
+  waterGoalMl: number;
+  stepGoal: number;
+  sleepGoalHours: number;
+  workoutTime: string;
 };

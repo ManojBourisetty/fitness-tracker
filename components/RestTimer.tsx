@@ -1,79 +1,57 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { formatClock } from "@/lib/utils";
+import { useEffect, useRef } from "react";
+import { Timer, X } from "lucide-react";
+import { fmtClock } from "@/lib/date";
+import { useNow } from "@/lib/hooks";
+import { Button } from "@/components/ui";
 
-type Props = {
-  endsAt: string; // ISO timestamp
-  nextLabel?: string;
-  onComplete: () => void;
-  onSkip: () => void;
-  onAddTime: (seconds: number) => void;
-};
+function beep() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.15, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.6);
+  } catch {
+    /* audio not available */
+  }
+}
 
-/**
- * Rest countdown driven by a wall-clock end time (not a naive interval
- * decrement) so it stays correct even if the tab is backgrounded and
- * timers get throttled -- the remaining time is always recomputed from
- * Date.now() vs endsAt.
- */
-export function RestTimer({ endsAt, nextLabel, onComplete, onSkip, onAddTime }: Props) {
-  const [remaining, setRemaining] = useState(() =>
-    Math.max(0, Math.round((new Date(endsAt).getTime() - Date.now()) / 1000))
-  );
+/** Rest countdown based on a wall-clock end time, so it stays accurate if the phone sleeps. */
+export function RestTimer({ endsAt, label, onAdd, onClose }: { endsAt: number; label: string; onAdd: (s: number) => void; onClose: () => void }) {
+  const now = useNow(true, 250);
+  const remaining = Math.max(0, Math.ceil((endsAt - now) / 1000));
+  const fired = useRef(false);
 
   useEffect(() => {
-    const tick = () => {
-      const secs = Math.max(0, Math.round((new Date(endsAt).getTime() - Date.now()) / 1000));
-      setRemaining(secs);
-      if (secs <= 0) onComplete();
-    };
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-  }, [endsAt, onComplete]);
-
-  const totalGuess = Math.max(remaining, 1);
+    if (remaining === 0 && !fired.current) {
+      fired.current = true;
+      beep();
+    }
+    if (remaining > 0) fired.current = false;
+  }, [remaining]);
 
   return (
-    <div className="flex flex-col items-center gap-6 py-6 text-center">
-      <p className="text-sm font-semibold uppercase tracking-widest text-primary">Rest</p>
-      <div
-        className="relative flex h-48 w-48 items-center justify-center rounded-full bg-primary-soft"
-        role="timer"
-        aria-live="polite"
-      >
-        <span className="text-5xl font-bold tabular-nums text-text">{formatClock(remaining)}</span>
-        <svg className="absolute inset-0 -rotate-90" viewBox="0 0 100 100">
-          <circle cx="50" cy="50" r="46" fill="none" stroke="var(--bg-elevated)" strokeWidth="4" />
-          <circle
-            cx="50"
-            cy="50"
-            r="46"
-            fill="none"
-            stroke="var(--primary)"
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeDasharray={2 * Math.PI * 46}
-            strokeDashoffset={2 * Math.PI * 46 * (1 - remaining / Math.max(totalGuess, remaining))}
-            style={{ transition: "stroke-dashoffset 0.25s linear" }}
-          />
-        </svg>
-      </div>
-      {nextLabel && <p className="text-sm text-text-muted">Up next: {nextLabel}</p>}
-      <div className="flex w-full max-w-xs gap-3">
-        <button
-          onClick={() => onAddTime(30)}
-          className="flex-1 rounded-full border border-border bg-bg-elevated px-4 py-3 text-sm font-semibold text-text active:scale-[0.97]"
-        >
-          +30 sec
-        </button>
-        <button
-          onClick={onSkip}
-          className="flex-1 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground active:scale-[0.97]"
-        >
-          Skip Rest
-        </button>
+    <div className="fixed inset-x-0 bottom-[calc(58px+env(safe-area-inset-bottom))] z-50 px-3 pb-3 md:bottom-4 md:left-60">
+      <div role="timer" aria-live="polite" className={`mx-auto flex max-w-xl items-center gap-3 rounded-2xl border p-3 shadow-xl ${remaining === 0 ? "border-success bg-success-soft" : "border-border bg-surface"}`}>
+        <Timer className={`h-7 w-7 shrink-0 ${remaining === 0 ? "text-success" : "text-primary"}`} aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{remaining === 0 ? "Rest done — next set!" : "Rest"}</p>
+          <p className="truncate text-sm text-muted">{label}</p>
+        </div>
+        <span className="text-3xl font-bold tabular-nums">{fmtClock(remaining)}</span>
+        <Button size="sm" variant="secondary" onClick={() => onAdd(30)}>
+          +30s
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close rest timer">
+          <X className="h-5 w-5" />
+        </Button>
       </div>
     </div>
   );
