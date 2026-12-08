@@ -67,30 +67,22 @@ Date-awareness: `useToday()` returns the local date and re-evaluates every 30 s 
 
 Limits: cardio −10…+10 min, steps 0…+3,000, meals −150…+250 kcal/day. Calorie changes adjust the grain portion (rice/roti/quinoa) of lunch and dinner; customized meals are left alone. Adjustments are stored in `planAdjustments` and can be undone; the history is on the review page.
 
-## 4. Recommended next step: Supabase sync (multi-device, no data loss)
+## 4. Offline mode and cloud sync
 
-1. Create a Supabase project; enable Email (magic link) auth.
-2. Table:
+**Offline.** `public/sw.js` (registered by `components/OfflineSupport.tsx` in production builds) caches every route, the exercise pages and their hashed JS/CSS on install. Page loads are network-first with a 3.5 s timeout and fall back to the cached copy; `/_next/static` is cache-first; RSC fetches are left to the network, and when they fail Next falls back to a full page load that the worker serves. Cross-origin requests (YouTube, Supabase) are never cached. Bump `VERSION` in the worker to force a rebuild of every client's cache.
 
-   ```sql
-   create table app_state (
-     user_id uuid primary key references auth.users on delete cascade,
-     data jsonb not null,
-     updated_at timestamptz not null default now()
-   );
-   alter table app_state enable row level security;
-   create policy "own row" on app_state for all
-     using (auth.uid() = user_id) with check (auth.uid() = user_id);
-   ```
+**Sync** (`lib/sync.ts`, optional, on when `NEXT_PUBLIC_SUPABASE_URL` + a publishable/anon key are set):
 
-3. Replace `storageAdapter` with one that reads/writes `app_state.data` for the signed-in user (keep localStorage as an offline cache; last-write-wins on `updated_at`).
-4. Move scan photos to a private Supabase Storage bucket with the same RLS rule.
-5. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel.
-
-No page or component changes are required for steps 3–4.
+- localStorage stays the working copy; the cloud holds one row per user in `app_state(user_id, data jsonb, updated_at)`, with `updated_at` set by a trigger. See `supabase/migrations/`.
+- The client remembers the `updated_at` it last synced with and whether it has unsent edits. Uploads are conditional (`update … where updated_at = <last seen>`), so a device can never overwrite changes it hasn't downloaded.
+- Changes upload 2 s after an edit; the app checks for remote changes on open, on focus, when coming back online and every minute while visible (a one-column query).
+- Both sides changed: the newest edit wins and the other copy is kept on the device (Profile → Download replaced copy). First sign-in on a device with its own logged data asks which copy to keep.
+- Uploaded photos/PDFs go to the private `user-files` bucket under `<user_id>/<file_id>` and are downloaded on other devices when referenced. Deleting a file locally does not yet delete it from the bucket.
+- Auth: email magic link (implicit flow, so the link works in any browser on the device) or the 6-digit code from the same email for the home-screen app.
 
 ## 5. Other possible improvements
 
 - Apple Health steps/weight via an iOS shortcut or the Health Auto Export app posting to an API route (web apps cannot read HealthKit directly).
 - Web Push reminders (requires a push service + user permission; iOS supports it only for Home-Screen-installed apps).
-- Coach/clinician read-only share link (needs the Supabase backend).
+- Coach/clinician read-only share link (builds on the Supabase backend).
+- Per-record merge instead of whole-document last-write-wins, if two devices are often edited at the same time.

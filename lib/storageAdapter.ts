@@ -3,12 +3,9 @@ import type { StateStorage } from "zustand/middleware";
 /**
  * The single seam between the app and where data lives.
  *
- * Today: the browser's localStorage (works offline, no account needed).
- * To move to Supabase (or any backend) later, replace this object with one
- * whose getItem/setItem/removeItem read/write a row such as
- * `app_state(user_id uuid primary key, data jsonb, updated_at timestamptz)`
- * protected by row-level security (user_id = auth.uid()). No page or
- * component needs to change. See docs/ARCHITECTURE.md.
+ * The browser's localStorage is always the working copy (works offline, no
+ * account needed). Optional cloud sync runs alongside it in lib/sync.ts,
+ * which watches the store and uploads/downloads the same data.
  */
 export const storageAdapter: StateStorage = {
   getItem: (name) => {

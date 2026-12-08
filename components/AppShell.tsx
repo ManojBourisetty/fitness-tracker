@@ -6,6 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Apple, Dumbbell, House, LineChart, UserRound } from "lucide-react";
 import { OfflineSupport } from "@/components/OfflineSupport";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useHydrated } from "@/lib/hooks";
+import { startSync } from "@/lib/sync";
 
 const NAV = [
   { href: "/", label: "Today", icon: House },
@@ -22,6 +24,12 @@ function isActive(path: string, href: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [storageError, setStorageError] = useState(false);
+  const hydrated = useHydrated();
+
+  // Cloud sync (no-op unless configured) starts once saved data has loaded.
+  useEffect(() => {
+    if (hydrated) startSync();
+  }, [hydrated]);
 
   useEffect(() => {
     const on = () => setStorageError(true);

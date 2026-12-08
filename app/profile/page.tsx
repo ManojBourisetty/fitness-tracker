@@ -9,6 +9,8 @@ import { fmt, isValidIso, todayIso } from "@/lib/date";
 import { useHydrated, useUnits } from "@/lib/hooks";
 import { fmtHeight, fmtW, lIn, lOut, wIn, wOut } from "@/lib/units";
 import { UnitPicker } from "@/components/UnitPicker";
+import { SyncCard } from "@/components/SyncCard";
+import { useSync } from "@/lib/sync";
 import { getImage, putImage } from "@/lib/imageStore";
 import { originalScan } from "@/lib/progress";
 import { programEnd } from "@/lib/schedule";
@@ -42,6 +44,7 @@ export default function ProfilePage() {
   const u = useUnits();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
+  const signedIn = useSync((x) => x.status !== "off" && x.status !== "signed-out");
   // Content renders after hydration, so jump to #backup once it exists.
   useEffect(() => {
     if (hydrated && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
@@ -228,11 +231,15 @@ export default function ProfilePage() {
         <ThemeToggle />
       </Card>
 
+      <SyncCard />
+
       <Card>
         <span id="backup" className="block -translate-y-20" aria-hidden />
         <CardTitle>Your data</CardTitle>
         <p className="text-[15px] text-muted">
-          Data is saved in this browser on this device. Export a backup regularly (especially before clearing Safari data or switching phones), and restore it on any device.{" "}
+          {signedIn
+            ? "Data is saved on this device and synced to your account. A backup file is still a good extra copy."
+            : "Data is saved in this browser on this device. Export a backup regularly (especially before clearing Safari data or switching phones), and restore it on any device."}{" "}
           <strong>Last backup: {s.lastBackupAt ? fmt(s.lastBackupAt.slice(0, 10), { month: "short", day: "numeric", year: "numeric" }) : "never"}.</strong>
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
