@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, Dumbbell, Flag, Scale, Utensils } from "lucide-react";
 import { DailyChecklist, WaterTracker } from "@/components/DailyChecklist";
 import { MedicalAlerts } from "@/components/MedicalAlerts";
+import { BackupReminder } from "@/components/BackupReminder";
 import { PlanBanner } from "@/components/PlanBanner";
 import { QuickWeigh } from "@/components/QuickWeigh";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -62,6 +63,7 @@ export default function TodayPage() {
 
       <MedicalAlerts today={today} />
       <PlanBanner date={today} today={today} />
+      <BackupReminder today={today} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Workout */}

@@ -185,6 +185,10 @@ export type Settings = {
   /** Display/input units. Data is always stored in lb and inches. */
   weightUnit: "lb" | "kg";
   lengthUnit: "in" | "cm";
+  /** ISO timestamp of the last Export backup. */
+  lastBackupAt?: string;
+  /** ISO date until which the backup reminder is hidden. */
+  backupReminderSnoozedUntil?: string;
 };
 
 /* ------------------------------------------------------------------ */

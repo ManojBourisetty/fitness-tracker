@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, HeartPulse, ShieldAlert, Upload } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button, Card, CardTitle, Field, Input, Loading, Notice, PageHeader, RowLink } from "@/components/ui";
@@ -42,6 +42,10 @@ export default function ProfilePage() {
   const u = useUnits();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
+  // Content renders after hydration, so jump to #backup once it exists.
+  useEffect(() => {
+    if (hydrated && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [hydrated]);
   if (!hydrated) return <Loading />;
   const { profile: p, targets: t, settings: s } = data;
   const orig = originalScan(data);
@@ -65,6 +69,7 @@ export default function ProfilePage() {
     a.remove();
     // Safari needs the URL to stay alive briefly after the click.
     setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+    data.updateSettings({ lastBackupAt: new Date().toISOString() });
     const n = Object.keys(files).length;
     setMsg(`Backup downloaded${n ? ` (includes ${n} uploaded file${n === 1 ? "" : "s"})` : ""}.`);
   };
@@ -224,9 +229,11 @@ export default function ProfilePage() {
       </Card>
 
       <Card>
+        <span id="backup" className="block -translate-y-20" aria-hidden />
         <CardTitle>Your data</CardTitle>
         <p className="text-[15px] text-muted">
-          Data is saved in this browser on this device. Export a backup regularly (especially before clearing Safari data or switching phones), and restore it on any device.
+          Data is saved in this browser on this device. Export a backup regularly (especially before clearing Safari data or switching phones), and restore it on any device.{" "}
+          <strong>Last backup: {s.lastBackupAt ? fmt(s.lastBackupAt.slice(0, 10), { month: "short", day: "numeric", year: "numeric" }) : "never"}.</strong>
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" onClick={exportJson}>
