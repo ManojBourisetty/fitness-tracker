@@ -1,6 +1,7 @@
 import { exerciseById, type Exercise } from "@/lib/data/exercises";
 import { milestones, templates, weeklySchedule, type WorkoutTemplate } from "@/lib/data/program";
 import { addDays, addMonths, daysBetween, weekday } from "@/lib/date";
+import { fmtLoad, roundLoad, unitsOf } from "@/lib/units";
 import type { ExerciseLog, IsoDate, PlanAdjustment, ScheduleOverride, Settings, StrengthMode, WorkoutLog } from "@/lib/types";
 
 export const PROGRAM_WEEKS = 26;
@@ -70,19 +71,20 @@ function weightSuggestion(ex: Exercise, hist: { date: IsoDate; log: ExerciseLog 
   if (!last) return { text: "First time: pick a weight you could lift about 15 times, and do 10–12 with good form. Record it." };
   const done = last.log.sets.filter((s) => s.done);
   const w = Math.max(...done.map((s) => s.weight ?? 0));
+  const u = unitsOf(settings);
+  const L = (lb: number) => fmtLoad(lb, u);
   if (w > 0 && mode === "deload") {
-    const inc = settings.weightIncrementLb || 5;
-    const light = Math.max(inc, Math.round((w * 0.9) / inc) * inc);
-    return { text: `Lighter week (from your weekly check-in): use about ${light} lb instead of ${w} lb, 2 sets, smooth reps.`, weight: light };
+    const light = Math.max(roundLoad(settings.weightIncrementLb || 5, u), roundLoad(w * 0.9, u));
+    return { text: `Lighter week (from your weekly check-in): use about ${L(light)} instead of ${L(w)}, 2 sets, smooth reps.`, weight: light };
   }
-  if (w > 0 && mode === "hold") return { text: `Hold week (from your weekly check-in): stay at ${w} lb for 2 sets — no increases this week.`, weight: w };
+  if (w > 0 && mode === "hold") return { text: `Hold week (from your weekly check-in): stay at ${L(w)} for 2 sets — no increases this week.`, weight: w };
   const allTop = done.length > 0 && done.every((s) => (s.reps ?? 0) >= ex.repTop);
   if (allTop && last.log.difficulty !== "hard") {
-    const next = w + settings.weightIncrementLb;
-    return { text: `Last time you hit ${ex.repTop} reps on every set at ${w} lb. Try ${next} lb (or the next pin).`, weight: next };
+    const next = roundLoad(w + settings.weightIncrementLb, u);
+    return { text: `Last time you hit ${ex.repTop} reps on every set at ${L(w)}. Try ${L(next)} (or the next pin).`, weight: next };
   }
-  if (last.log.difficulty === "hard") return { text: `Last time ${w} lb felt hard. Stay at ${w} lb (or go lighter) and focus on form.`, weight: w };
-  return { text: `Stay at ${w} lb and aim for ${ex.repTop} reps on every set before adding weight.`, weight: w };
+  if (last.log.difficulty === "hard") return { text: `Last time ${L(w)} felt hard. Stay at ${L(w)} (or go lighter) and focus on form.`, weight: w };
+  return { text: `Stay at ${L(w)} and aim for ${ex.repTop} reps on every set before adding weight.`, weight: w };
 }
 
 export function planWorkout(

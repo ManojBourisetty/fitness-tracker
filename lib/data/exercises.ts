@@ -222,7 +222,7 @@ export const exercises: Exercise[] = [
     primaryMuscles: ["Quadriceps", "Glutes"],
     secondaryMuscles: ["Core", "Adductors (inner thigh)", "Upper back"],
     setup: [
-      "Pick a light dumbbell (e.g. 10–20 lb to start).",
+      "Pick a light dumbbell (e.g. 10–20 lb / 4–9 kg to start).",
       "Optional: stand in front of a flat bench so you can sit back toward it.",
       "Hold the dumbbell vertically by one end, cupped against your upper chest, elbows pointing down.",
       "Feet a little wider than hips, toes turned out slightly.",

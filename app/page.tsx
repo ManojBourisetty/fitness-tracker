@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, Dumbbell, Flag, Scale, Utensils } from "lucide-react";
 import { DailyChecklist, WaterTracker } from "@/components/DailyChecklist";
 import { MedicalAlerts } from "@/components/MedicalAlerts";
+import { BackupReminder } from "@/components/BackupReminder";
 import { PlanBanner } from "@/components/PlanBanner";
 import { QuickWeigh } from "@/components/QuickWeigh";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -11,7 +12,8 @@ import { Card, CardTitle, LinkButton, Loading, PageHeader, ProgressBar, Stat } f
 import { activeAdjustment } from "@/lib/adjustment";
 import { SLOT_LABEL } from "@/lib/data/meals";
 import { daysBetween, fmt, fmtLong } from "@/lib/date";
-import { useHydrated, useToday } from "@/lib/hooks";
+import { useHydrated, useToday, useUnits } from "@/lib/hooks";
+import { wOut } from "@/lib/units";
 import { mealMacros, plannedMeals, round, sumMacros } from "@/lib/nutrition";
 import { currentWeight, startWeight } from "@/lib/progress";
 import { estimateMinutes, milestoneFor, planWorkout, programEnd, programMonth, programWeek, templateForDate } from "@/lib/schedule";
@@ -21,6 +23,7 @@ export default function TodayPage() {
   const hydrated = useHydrated();
   const today = useToday();
   const data = useStore();
+  const u = useUnits();
   if (!hydrated || !today) return <Loading />;
 
   const { profile, settings } = data;
@@ -60,6 +63,7 @@ export default function TodayPage() {
 
       <MedicalAlerts today={today} />
       <PlanBanner date={today} today={today} />
+      <BackupReminder today={today} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Workout */}
@@ -146,14 +150,14 @@ export default function TodayPage() {
             Weight & six-month progress
           </CardTitle>
           <div className="grid grid-cols-3 gap-2">
-            <Stat label="Start" value={`${start}`} sub={`lb · scan ${fmt(data.scans.find((s) => s.isOriginal)?.date ?? today)}`} />
-            <Stat label="Current" value={cur ? `${cur.value}` : "—"} sub={cur ? `lb · ${fmt(cur.date)}` : "Log a weigh-in"} />
-            <Stat label="Lost" value={cur ? `${round(lost, 1)}` : "—"} sub={cur && start ? `lb · ${round((lost / start) * 100, 1)}%` : ""} tone={lost > 0 ? "good" : "neutral"} />
+            <Stat label="Start" value={`${wOut(start, u)}`} sub={`${u.weight} · scan ${fmt(data.scans.find((s) => s.isOriginal)?.date ?? today)}`} />
+            <Stat label="Current" value={cur ? `${wOut(cur.value, u)}` : "—"} sub={cur ? `${u.weight} · ${fmt(cur.date)}` : "Log a weigh-in"} />
+            <Stat label="Lost" value={cur ? `${wOut(lost, u)}` : "—"} sub={cur && start ? `${u.weight} · ${round((lost / start) * 100, 1)}%` : ""} tone={lost > 0 ? "good" : "neutral"} />
           </div>
           <div className="mt-4 space-y-1">
             <div className="flex justify-between text-sm">
               <span className="text-muted">
-                Toward {profile.goalWeightLow}–{profile.goalWeightHigh} lb
+                Toward {wOut(profile.goalWeightLow, u, 0)}–{wOut(profile.goalWeightHigh, u, 0)} {u.weight}
               </span>
               <span className="font-semibold tabular-nums">{Math.round(toGoalPct)}%</span>
             </div>
@@ -178,7 +182,7 @@ export default function TodayPage() {
             Month {ms.month}: {ms.title}
           </p>
           <p className="text-sm text-muted">
-            {fmt(ms.startDate)} – {fmt(ms.endDate)} · flexible guide: about {ms.weightRange[0]}–{ms.weightRange[1]} lb
+            {fmt(ms.startDate)} – {fmt(ms.endDate)} · flexible guide: about {wOut(ms.weightRange[0], u, 0)}–{wOut(ms.weightRange[1], u, 0)} {u.weight}
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px]">
             {ms.goals.map((g) => (

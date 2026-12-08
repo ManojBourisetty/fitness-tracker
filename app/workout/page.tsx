@@ -13,10 +13,11 @@ import { Badge, Button, Card, Checkbox, Input, LinkButton, Loading, Notice, Page
 import { activeAdjustment } from "@/lib/adjustment";
 import { templates } from "@/lib/data/program";
 import { addDays, fmt, fmtClock, fmtLong, isValidIso } from "@/lib/date";
-import { useHydrated, useNow, useToday } from "@/lib/hooks";
+import { useHydrated, useNow, useToday, useUnits } from "@/lib/hooks";
 import { emptyLog, estimateMinutes, planWorkout, programWeek, templateForDate, type PlannedExercise } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import type { SetLog, WorkoutLog } from "@/lib/types";
+import { wIn, wOut } from "@/lib/units";
 
 export default function WorkoutPage() {
   return (
@@ -387,8 +388,7 @@ function ExerciseBlock({
             {ex.log === "weight-reps" && (
               <label className="flex min-w-0 flex-1 items-center gap-1">
                 <span className="sr-only">Weight for set {i + 1}</span>
-                <Input type="number" inputMode="decimal" min={0} step={2.5} disabled={disabled} value={s.weight ?? ""} placeholder="lb" onChange={(e) => writeSet(i, { weight: e.target.value === "" ? undefined : parseFloat(e.target.value) })} className="text-center" />
-                <span className="text-xs text-faint">lb</span>
+                <LoadInput lb={s.weight} disabled={disabled} onChange={(lb) => writeSet(i, { weight: lb })} />
               </label>
             )}
             {ex.log !== "minutes" ? (
@@ -469,5 +469,33 @@ function ExerciseBlock({
         </div>
       )}
     </Card>
+  );
+}
+
+/** Weight input in the user's unit; keeps the typed text while editing so decimals aren't lost to conversion. */
+function LoadInput({ lb, disabled, onChange }: { lb?: number; disabled?: boolean; onChange: (lb: number | undefined) => void }) {
+  const u = useUnits();
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = lb == null ? "" : String(wOut(lb, u, 1));
+  return (
+    <>
+      <Input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step={u.weight === "kg" ? 0.5 : 2.5}
+        disabled={disabled}
+        value={draft ?? shown}
+        placeholder={u.weight}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = parseFloat(e.target.value);
+          onChange(e.target.value === "" || !Number.isFinite(n) ? undefined : wIn(n, u));
+        }}
+        onBlur={() => setDraft(null)}
+        className="text-center"
+      />
+      <span className="text-xs text-faint">{u.weight}</span>
+    </>
   );
 }

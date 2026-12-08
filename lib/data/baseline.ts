@@ -191,4 +191,6 @@ export const DEFAULT_SETTINGS: Settings = {
   stepGoal: 7000,
   sleepGoalHours: 8,
   workoutTime: "Morning",
+  weightUnit: "lb",
+  lengthUnit: "in",
 };

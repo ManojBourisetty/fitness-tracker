@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronLeft, Paperclip, Trash2 } from "lucide-react";
+import { ChevronLeft, Paperclip, Ruler, Trash2 } from "lucide-react";
+import { UnitPicker } from "@/components/UnitPicker";
+import { SITES, type SiteKey } from "@/lib/data/measurements";
+import { bodyWeightRange, fmtL, fmtW, lIn, wIn } from "@/lib/units";
 import { FileAttachments } from "@/components/FileAttachments";
 import { Badge, Button, Card, CardTitle, Empty, Field, Input, Loading, Notice, PageHeader, Segmented } from "@/components/ui";
 import { deleteImage } from "@/lib/imageStore";
-import type { HealthReport } from "@/lib/types";
+import type { BodyMeasurement, HealthReport } from "@/lib/types";
 import { fmt, isValidIso } from "@/lib/date";
-import { useHydrated, useToday } from "@/lib/hooks";
+import { useHydrated, useToday, useUnits } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
 
 const num = (s: string) => {
@@ -39,69 +42,155 @@ export default function LogPage() {
   );
 }
 
+function siteValue(m: BodyMeasurement, k: SiteKey): number | undefined {
+  return k === "waist" ? m.waistIn : m.sites?.[k];
+}
+
 function MeasurementForm({ today }: { today: string }) {
-  const { measurements, addMeasurement, deleteMeasurement } = useStore();
+  const { measurements, addMeasurement, deleteMeasurement, profile } = useStore();
+  const u = useUnits();
   const [date, setDate] = useState(today);
   const [w, setW] = useState("");
-  const [waist, setWaist] = useState("");
+  const [vals, setVals] = useState<Partial<Record<SiteKey, string>>>({});
+  const [showMonthly, setShowMonthly] = useState(false);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
 
   const save = () => {
-    const wv = num(w);
-    const xv = num(waist);
+    setOk("");
     if (!isValidIso(date)) return setErr("Pick a valid date.");
     if (date > today) return setErr("Date can't be in the future.");
-    if (wv == null && xv == null) return setErr("Enter a weight and/or waist.");
-    if (wv != null && (wv < 70 || wv > 700)) return setErr("Weight looks off — enter pounds.");
-    if (xv != null && (xv < 15 || xv > 90)) return setErr("Waist looks off — enter inches.");
-    addMeasurement({ date, weightLb: wv, waistIn: xv, note: note || undefined });
+    const wv = num(w);
+    const [wMin, wMax] = bodyWeightRange(u);
+    if (wv != null && (wv < wMin || wv > wMax)) return setErr(`Weight looks off — enter ${u.weight === "kg" ? "kilograms" : "pounds"}.`);
+    const sites: NonNullable<BodyMeasurement["sites"]> = {};
+    let waistIn: number | undefined;
+    for (const site of SITES) {
+      const raw = vals[site.key];
+      if (raw == null || raw.trim() === "") continue;
+      const v = num(raw);
+      if (v == null) return setErr(`${site.label} isn't a number.`);
+      const inches = lIn(v, u);
+      if (inches < site.range[0] || inches > site.range[1]) return setErr(`${site.label} looks off — enter ${u.length === "cm" ? "centimeters" : "inches"}.`);
+      if (site.key === "waist") waistIn = inches;
+      else sites[site.key] = inches;
+    }
+    if (wv == null && waistIn == null && !Object.keys(sites).length) return setErr("Enter a weight and/or at least one measurement.");
+    addMeasurement({ date, weightLb: wv != null ? wIn(wv, u) : undefined, waistIn, sites: Object.keys(sites).length ? sites : undefined, note: note || undefined });
     setW("");
-    setWaist("");
+    setVals({});
     setNote("");
     setErr("");
+    setOk("Saved.");
+  };
+
+  // Latest value of each site (for placeholders and ratios).
+  const latest = (k: SiteKey) => [...measurements].reverse().find((m) => siteValue(m, k) != null);
+  const latestWaist = latest("waist")?.waistIn;
+  const latestHips = latest("hips")?.sites?.hips;
+  const whtr = latestWaist && profile.heightIn ? latestWaist / profile.heightIn : null;
+  const whr = latestWaist && latestHips ? latestWaist / latestHips : null;
+
+  const siteInput = (site: (typeof SITES)[number]) => {
+    const last = latest(site.key);
+    const lastV = last ? siteValue(last, site.key) : undefined;
+    return (
+      <div key={site.key}>
+        <Field label={`${site.label} (${u.length})`} hint={lastV != null ? `Last: ${fmtL(lastV, u)} on ${fmt(last!.date)}` : undefined}>
+          <Input
+            type="number"
+            inputMode="decimal"
+            step="0.1"
+            value={vals[site.key] ?? ""}
+            onChange={(e) => setVals({ ...vals, [site.key]: e.target.value })}
+            aria-describedby={`how-${site.key}`}
+          />
+        </Field>
+        <details className="mt-1 text-xs text-muted">
+          <summary className="inline-flex min-h-8 cursor-pointer items-center gap-1 font-semibold text-primary">
+            <Ruler className="h-3.5 w-3.5" aria-hidden /> How to measure
+          </summary>
+          <p id={`how-${site.key}`} className="mt-1">
+            {site.how}
+          </p>
+        </details>
+      </div>
+    );
   };
 
   return (
     <Card>
-      <CardTitle>Weight & waist</CardTitle>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <CardTitle action={<UnitPicker compact />}>Weight & body measurements</CardTitle>
+      <p className="mb-3 text-sm text-muted">
+        Weigh in the morning after the bathroom, before eating. Measure with a soft tape, snug but not squeezing, same side and same time of day. Waist and hips weekly; the others once a month is plenty.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
         <Field label="Date">
           <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label="Weight (lb)">
+        <Field label={`Weight (${u.weight})`}>
           <Input type="number" inputMode="decimal" step="0.1" value={w} onChange={(e) => setW(e.target.value)} />
         </Field>
-        <Field label="Waist (in)" hint="At the belly button, relaxed">
-          <Input type="number" inputMode="decimal" step="0.1" value={waist} onChange={(e) => setWaist(e.target.value)} />
-        </Field>
+      </div>
+      <h3 className="mb-2 mt-4 text-sm font-semibold uppercase tracking-wide text-muted">Weekly</h3>
+      <div className="grid grid-cols-2 gap-3">{SITES.filter((x) => x.frequency === "weekly").map(siteInput)}</div>
+      <button type="button" className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary" onClick={() => setShowMonthly(!showMonthly)} aria-expanded={showMonthly}>
+        {showMonthly ? "Hide" : "Show"} monthly measurements (chest, neck, arm, forearm, thigh, calf)
+      </button>
+      {showMonthly && <div className="mt-2 grid grid-cols-2 gap-3">{SITES.filter((x) => x.frequency === "monthly").map(siteInput)}</div>}
+      <div className="mt-3">
         <Field label="Note (optional)">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </div>
       {err && <p className="mt-2 text-sm text-danger" role="alert">{err}</p>}
+      {ok && <p className="mt-2 text-sm text-success" aria-live="polite">{ok}</p>}
       <Button className="mt-3" onClick={save}>
-        Save measurement
+        Save
       </Button>
+
+      {(whtr || whr) && (
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          {whtr && (
+            <div className="rounded-xl bg-surface-2 p-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">Waist ÷ height</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">{whtr.toFixed(2)}</p>
+              <p className="text-xs text-muted">Under 0.50 is the commonly used healthier range.</p>
+            </div>
+          )}
+          {whr && (
+            <div className="rounded-xl bg-surface-2 p-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">Waist ÷ hips</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">{whr.toFixed(2)}</p>
+              <p className="text-xs text-muted">WHO uses ≥ {profile.sex === "female" ? "0.85" : "0.90"} as raised risk.</p>
+            </div>
+          )}
+          <p className="col-span-2 text-xs text-faint">Screening indicators from your latest waist{whr ? ", hips" : ""} and profile height — not a diagnosis.</p>
+        </div>
+      )}
 
       <h3 className="mb-1 mt-5 text-sm font-semibold uppercase tracking-wide text-muted">History</h3>
       {measurements.length === 0 ? (
         <Empty title="No measurements yet">Your starting weight comes from the original InBody scan.</Empty>
       ) : (
         <ul className="divide-y divide-border">
-          {[...measurements].reverse().map((m) => (
-            <li key={m.id} className="flex items-center gap-2 py-2 text-[15px]">
-              <span className="w-24 shrink-0 text-muted">{fmt(m.date, { month: "short", day: "numeric", year: "2-digit" })}</span>
-              <span className="flex-1">
-                {m.weightLb != null && <span className="mr-3 font-semibold">{m.weightLb} lb</span>}
-                {m.waistIn != null && <span className="font-semibold">{m.waistIn} in waist</span>}
-                {m.note && <span className="block text-xs text-muted">{m.note}</span>}
-              </span>
-              <Button size="sm" variant="ghost" onClick={() => confirm("Delete this entry?") && deleteMeasurement(m.id)} aria-label="Delete entry">
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </li>
-          ))}
+          {[...measurements].reverse().map((m) => {
+            const parts = SITES.filter((site) => siteValue(m, site.key) != null).map((site) => `${site.label.replace(" (right)", "")} ${fmtL(siteValue(m, site.key), u)}`);
+            return (
+              <li key={m.id} className="flex items-start gap-2 py-2 text-[15px]">
+                <span className="w-24 shrink-0 text-muted">{fmt(m.date, { month: "short", day: "numeric", year: "2-digit" })}</span>
+                <span className="min-w-0 flex-1">
+                  {m.weightLb != null && <span className="mr-3 font-semibold">{fmtW(m.weightLb, u)}</span>}
+                  {parts.length > 0 && <span className="block text-sm">{parts.join(" · ")}</span>}
+                  {m.note && <span className="block text-xs text-muted">{m.note}</span>}
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => confirm("Delete this entry?") && deleteMeasurement(m.id)} aria-label="Delete entry">
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

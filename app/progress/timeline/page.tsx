@@ -5,7 +5,8 @@ import { CheckCircle2, ChevronLeft, Circle, CircleDot } from "lucide-react";
 import { Card, Loading, PageHeader } from "@/components/ui";
 import { milestones } from "@/lib/data/program";
 import { addDays, addMonths, fmt } from "@/lib/date";
-import { useHydrated, useToday } from "@/lib/hooks";
+import { useHydrated, useToday, useUnits } from "@/lib/hooks";
+import { fmtW, wOut } from "@/lib/units";
 import { weightSeries } from "@/lib/progress";
 import { programMonth } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
@@ -14,6 +15,7 @@ export default function TimelinePage() {
   const hydrated = useHydrated();
   const today = useToday();
   const data = useStore();
+  const u = useUnits();
   if (!hydrated || !today) return <Loading />;
   const start = data.profile.programStart;
   const cur = programMonth(start, today);
@@ -26,7 +28,7 @@ export default function TimelinePage() {
       </Link>
       <PageHeader
         title="Six-month timeline"
-        subtitle={`${fmt(start, { month: "short", day: "numeric", year: "numeric" })} – ${fmt(addDays(addMonths(start, 6), -1), { month: "short", day: "numeric", year: "numeric" })} · flexible goal ≈ ${data.profile.goalWeightLow}–${data.profile.goalWeightHigh} lb`}
+        subtitle={`${fmt(start, { month: "short", day: "numeric", year: "numeric" })} – ${fmt(addDays(addMonths(start, 6), -1), { month: "short", day: "numeric", year: "numeric" })} · flexible goal ≈ ${wOut(data.profile.goalWeightLow, u, 0)}–${wOut(data.profile.goalWeightHigh, u, 0)} ${u.weight}`}
       />
       <ol className="relative space-y-3 border-l-2 border-border pl-6">
         {milestones.map((m) => {
@@ -45,8 +47,8 @@ export default function TimelinePage() {
                 </p>
                 <h2 className="text-lg font-bold">{m.title}</h2>
                 <p className="text-sm text-muted">
-                  Flexible weight guide: about {m.weightRange[0]}–{m.weightRange[1]} lb
-                  {last && ` · your latest this month: ${last.value} lb`}
+                  Flexible weight guide: about {wOut(m.weightRange[0], u, 0)}–{wOut(m.weightRange[1], u, 0)} {u.weight}
+                  {last && ` · your latest this month: ${fmtW(last.value, u)}`}
                 </p>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px]">
                   {m.goals.map((g) => (
@@ -60,7 +62,7 @@ export default function TimelinePage() {
       </ol>
       <p className="text-sm text-muted">
         These ranges assume roughly 0.5–1% of body weight per week early on, slowing over time. They are guides, not guarantees — adjust with your doctor based on your labs and how
-        you feel. Longer-term goals (for example 190 lb) are not a six-month deadline.
+        you feel. Longer-term goals (for example {fmtW(190, u, 0)}) are not a six-month deadline.
       </p>
     </div>
   );

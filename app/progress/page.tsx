@@ -7,9 +7,11 @@ import { ChartKey, TrendChart } from "@/components/TrendChart";
 import { Card, CardTitle, Empty, Loading, PageHeader, RowLink, Stat } from "@/components/ui";
 import { exercises } from "@/lib/data/exercises";
 import { fmt } from "@/lib/date";
-import { useHydrated, useToday } from "@/lib/hooks";
+import { SITES } from "@/lib/data/measurements";
+import { useHydrated, useToday, useUnits } from "@/lib/hooks";
+import { fmtL, fmtLDelta, fmtW, fmtWDelta, lOut, wOut } from "@/lib/units";
 import { round } from "@/lib/nutrition";
-import { consistencySeries, currentWeight, scanSeries, startWeight, strengthSeries, trigSeries, waistSeries, weightSeries } from "@/lib/progress";
+import { consistencySeries, currentWeight, type Point, scanSeries, siteSeries, startWeight, strengthSeries, trigSeries, waistSeries, weightSeries } from "@/lib/progress";
 import { milestoneFor } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 
@@ -20,7 +22,11 @@ export default function ProgressPage() {
   const today = useToday();
   const data = useStore();
   const [exId, setExId] = useState(strengthExercises[0].id);
+  const [site, setSite] = useState<string>("waist");
+  const u = useUnits();
   if (!hydrated || !today) return <Loading />;
+  const asW = (pts: Point[]) => pts.map((p) => ({ ...p, value: wOut(p.value, u) }));
+  const asL = (pts: Point[]) => pts.map((p) => ({ ...p, value: lOut(p.value, u) }));
 
   const ws = weightSeries(data);
   const waist = waistSeries(data);
@@ -39,12 +45,12 @@ export default function ProgressPage() {
       <PageHeader title="Progress" subtitle="Measured values (scale, tape, labs) are shown separately from InBody estimates." />
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Stat label="Starting weight" value={`${start} lb`} sub="Original InBody scan" />
-        <Stat label="Current weight" value={cur ? `${cur.value} lb` : "—"} sub={cur ? fmt(cur.date) : "No weigh-ins yet"} />
-        <Stat label="Weight lost" value={cur ? `${round(lost, 1)} lb` : "—"} sub={cur ? `${round((lost / start) * 100, 1)}% of start` : ""} tone={lost > 0 ? "good" : "neutral"} />
-        <Stat label="Waist" value={waist.length ? `${waist[waist.length - 1].value} in` : "—"} sub={waist.length > 1 ? `${round(waist[waist.length - 1].value - waist[0].value, 1)} in since first` : "Measure weekly"} />
+        <Stat label="Starting weight" value={fmtW(start, u)} sub="Original InBody scan" />
+        <Stat label="Current weight" value={cur ? fmtW(cur.value, u) : "—"} sub={cur ? fmt(cur.date) : "No weigh-ins yet"} />
+        <Stat label="Weight lost" value={cur ? fmtW(lost, u) : "—"} sub={cur ? `${round((lost / start) * 100, 1)}% of start` : ""} tone={lost > 0 ? "good" : "neutral"} />
+        <Stat label="Waist" value={waist.length ? fmtL(waist[waist.length - 1].value, u) : "—"} sub={waist.length > 1 ? `${fmtLDelta(waist[waist.length - 1].value - waist[0].value, u)} since first` : "Measure weekly"} />
         <Stat label="Body fat (InBody)" value={pbf.length ? `${pbf[pbf.length - 1].value}%` : "—"} sub={pbf.length > 1 ? `${round(pbf[pbf.length - 1].value - pbf[0].value, 1)} pts vs original` : "Estimate · rescan to see trend"} />
-        <Stat label="Muscle (SMM)" value={smm.length ? `${smm[smm.length - 1].value} lb` : "—"} sub={smm.length > 1 ? `${round(smm[smm.length - 1].value - smm[0].value, 1)} lb vs original` : "Estimate"} />
+        <Stat label="Muscle (SMM)" value={smm.length ? fmtW(smm[smm.length - 1].value, u) : "—"} sub={smm.length > 1 ? `${fmtWDelta(smm[smm.length - 1].value - smm[0].value, u)} vs original` : "Estimate"} />
         <Stat label="Milestone" value={`Month ${ms.month}`} sub={ms.title} />
         <Stat label="Workouts done" value={Object.values(data.workoutLogs).filter((w) => w.status === "completed").length} sub="Since start" />
       </div>
@@ -58,14 +64,26 @@ export default function ProgressPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardTitle>Weight (lb)</CardTitle>
-          <TrendChart points={ws} unit="lb" goalBand={[data.profile.goalWeightLow, data.profile.goalWeightHigh]} goalLabel="6-month range" />
+          <CardTitle>Weight ({u.weight})</CardTitle>
+          <TrendChart points={asW(ws)} unit={u.weight} goalBand={[wOut(data.profile.goalWeightLow, u), wOut(data.profile.goalWeightHigh, u)]} goalLabel="6-month range" />
           <ChartKey kinds={ws.map((p) => p.kind)} />
         </Card>
         <Card>
-          <CardTitle>Waist circumference (in)</CardTitle>
-          <TrendChart points={waist} unit="in" emptyText="No waist measurements yet — add one in Log measurements" />
-          {waist.length > 0 && <ChartKey kinds={["measured"]} />}
+          <CardTitle
+            action={
+              <select value={site} onChange={(e) => setSite(e.target.value)} className="min-h-10 rounded-xl border border-border bg-surface px-2 text-sm" aria-label="Body measurement site">
+                {SITES.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            }
+          >
+            Body measurements ({u.length})
+          </CardTitle>
+          <TrendChart points={asL(siteSeries(data, site))} unit={u.length} emptyText="No entries for this site yet — add one in Log measurements" />
+          {siteSeries(data, site).length > 0 && <ChartKey kinds={["measured"]} />}
         </Card>
         <Card>
           <CardTitle>Body-fat percentage (InBody estimate)</CardTitle>
@@ -74,8 +92,8 @@ export default function ProgressPage() {
           <p className="mt-1 text-xs text-faint">Bioelectrical impedance estimates vary with hydration, food and time of day.</p>
         </Card>
         <Card>
-          <CardTitle>Skeletal muscle mass (InBody estimate, lb)</CardTitle>
-          <TrendChart points={smm} unit="lb" />
+          <CardTitle>Skeletal muscle mass (InBody estimate, {u.weight})</CardTitle>
+          <TrendChart points={asW(smm)} unit={u.weight} />
           <ChartKey kinds={smm.map((p) => p.kind)} />
         </Card>
         <Card>
@@ -121,9 +139,9 @@ export default function ProgressPage() {
               </select>
             }
           >
-            Strength (heaviest set, lb)
+            Strength (heaviest set, {u.weight})
           </CardTitle>
-          <TrendChart points={strength.map((p) => ({ ...p, kind: "measured" as const, label: "Logged workout" }))} unit="lb" decimals={0} emptyText="Log weights in your workouts to see progress" />
+          <TrendChart points={strength.map((p) => ({ ...p, value: wOut(p.value, u, 1), kind: "measured" as const, label: "Logged workout" }))} unit={u.weight} decimals={u.weight === "kg" ? 1 : 0} emptyText="Log weights in your workouts to see progress" />
         </Card>
         <Card className="lg:col-span-2">
           <CardTitle>Triglycerides (mg/dL)</CardTitle>

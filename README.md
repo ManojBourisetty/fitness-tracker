@@ -12,6 +12,8 @@ A mobile-first personal fitness & nutrition dashboard for a six-month program: d
 | **Workout** | Auto-selects the day's workout (Mon A · Tue Cardio · Wed B · Thu Cardio · Fri A · Sat Recovery · Sun Rest). Workout timer, rest timer, per-set weight/reps + Done, difficulty rating, notes, skip / reschedule / undo. 2 sets in weeks 1–4, then 3 sets only when recent sessions weren't "hard". Weight suggestions use double progression. |
 | **Calendar** | Month view of past and upcoming workouts with status |
 | **Exercise guide** | 13 exercises, each with a labeled equipment diagram, start & finish positions with movement arrows and highlighted muscles, setup steps, posture, mistakes and a YouTube video (with alternate, YouTube search and "use my own video") |
+| **Units** | Choose lb or kg and in or cm (Profile, or the toggle on the measurement and InBody forms). Applies to body weight, gym weights and suggestions, tape measurements, height, charts and InBody values. Data is stored once (lb/in) and converted for display, so switching is lossless. |
+| **Body measurements** | Weight plus 8 tape sites — waist, hips (weekly), chest, neck, upper arm, forearm, thigh, calf (monthly) — each with how-to-measure guidance, a per-site trend chart, and waist-to-height / waist-to-hip screening ratios |
 | **Water** | Daily water tracker with an editable goal (tap the pencil; liters or ounces) |
 | **Nutrition** | 7-day rotation + fixed overnight-oats breakfast, grams + household measures, estimated kcal/protein/carbs/fat/fiber, prep steps, swaps, editable portions/ingredients with restore-default, eaten tracking, water |
 | **Grocery & prep** | Weekly grocery list (cooked→dry/raw conversions) and meal-prep checklist, for this or next week |
