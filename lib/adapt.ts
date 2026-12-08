@@ -16,6 +16,7 @@
  */
 import { activeAdjustment } from "@/lib/adjustment";
 import { addDays, daysBetween, fmt } from "@/lib/date";
+import { fmtL, fmtLDelta, fmtW, fmtWDelta, unitsOf } from "@/lib/units";
 import { mealMacros, plannedMeals } from "@/lib/nutrition";
 import { weekSummary, weightSeries } from "@/lib/progress";
 import type { AppData } from "@/lib/store";
@@ -90,6 +91,7 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
   const cur = activeAdjustment(data.planAdjustments, weekEnd);
   const current: Proposal = cur ? { cardioDeltaMin: cur.cardioDeltaMin, strengthMode: cur.strengthMode, stepGoalDelta: cur.stepGoalDelta, calorieDelta: cur.calorieDelta ?? 0 } : BASE;
   const p: Proposal = { ...current, strengthMode: "progress" };
+  const u = unitsOf(data.settings);
   const metrics: Metric[] = [];
   const changes: string[] = [];
   const notes: string[] = [];
@@ -130,8 +132,8 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
   if (w0 != null)
     metrics.push({
       label: "Avg weight",
-      value: `${w0.toFixed(1)} lb`,
-      detail: weekly != null ? `${signed(weekly)} lb vs last week` : "No weigh-in last week to compare",
+      value: fmtW(w0, u),
+      detail: weekly != null ? `${fmtWDelta(weekly, u)} vs last week` : "No weigh-in last week to compare",
       tone: weekly == null ? "neutral" : weekly < 0 ? "good" : "neutral",
     });
 
@@ -139,7 +141,7 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
   const waistNow = waists.filter((m) => m.date >= weekStart).at(-1);
   const waistBefore = waists.filter((m) => m.date < weekStart).at(-1);
   const waistChange = waistNow && waistBefore ? waistNow.waistIn! - waistBefore.waistIn! : null;
-  if (waistNow) metrics.push({ label: "Waist", value: `${waistNow.waistIn} in`, detail: waistChange != null ? `${signed(waistChange)} in vs ${fmt(waistBefore!.date)}` : undefined, tone: waistChange != null && waistChange < 0 ? "good" : "neutral" });
+  if (waistNow) metrics.push({ label: "Waist", value: fmtL(waistNow.waistIn, u), detail: waistChange != null ? `${fmtLDelta(waistChange, u)} vs ${fmt(waistBefore!.date)}` : undefined, tone: waistChange != null && waistChange < 0 ? "good" : "neutral" });
 
   // Newest InBody scan vs the one before it (only if the newest is ≤ 6 weeks old).
   const scans = scansUpTo(data, weekEnd);
@@ -156,10 +158,10 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
     const bfm1 = sv(prior, "bodyFatMass");
     if (smm0 != null && smm1 != null) {
       smmChange = smm0 - smm1;
-      metrics.push({ label: "Muscle (SMM)", value: `${smm0} lb`, detail: `${signed(smmChange)} lb since ${fmt(prior.date)} scan`, tone: smmChange >= -0.5 ? "good" : "warn" });
+      metrics.push({ label: "Muscle (SMM)", value: fmtW(smm0, u), detail: `${fmtWDelta(smmChange, u)} since ${fmt(prior.date)} scan`, tone: smmChange >= -0.5 ? "good" : "warn" });
     }
     if (pbf0 != null && pbf1 != null) metrics.push({ label: "Body fat %", value: `${pbf0}%`, detail: `${signed(pbf0 - pbf1)} pts since ${fmt(prior.date)}`, tone: pbf0 <= pbf1 ? "good" : "neutral" });
-    if (bfm0 != null && bfm1 != null && bfm0 < bfm1) notes.push(`InBody ${fmt(newest.date)}: body fat mass ${signed(bfm0 - bfm1)} lb vs the previous scan. (InBody values are estimates.)`);
+    if (bfm0 != null && bfm1 != null && bfm0 < bfm1) notes.push(`InBody ${fmt(newest.date)}: body fat mass ${fmtWDelta(bfm0 - bfm1, u)} vs the previous scan. (InBody values are estimates.)`);
     const ecw = sv(newest, "ecwTbw");
     if (ecw != null && ecw >= 0.39) notes.push(`ECW/TBW on the newest scan is ${ecw}. A high ratio can reflect swelling or fluid shifts — mention it to your doctor.`);
   } else if (newest && !newest.isOriginal && scanFresh) {
@@ -224,9 +226,9 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
     blockCardioIncrease = true;
     if (p.calorieDelta < 0) {
       p.calorieDelta = 0;
-      changes.push(`Muscle mass dropped ${Math.abs(smmChange).toFixed(1)} lb on the newest scan — meal portions restored to the full plan.`);
+      changes.push(`Muscle mass dropped ${fmtW(Math.abs(smmChange), u)} on the newest scan — meal portions restored to the full plan.`);
     } else {
-      notes.push(`Muscle mass dropped ${Math.abs(smmChange).toFixed(1)} lb on the newest scan. Prioritise the strength days and hitting protein; cardio won't be increased this week.`);
+      notes.push(`Muscle mass dropped ${fmtW(Math.abs(smmChange), u)} on the newest scan. Prioritise the strength days and hitting protein; cardio won't be increased this week.`);
     }
   } else if (smmChange != null && smmChange >= 0) {
     notes.push("Muscle mass held or increased on the newest scan — the strength work is paying off.");
@@ -252,13 +254,13 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
   } else if (twoWeek != null && Math.abs(twoWeek) <= 0.6 && s.workoutPct >= 75 && !recoveryFlag) {
     // Plateau with good consistency.
     if (waistChange != null && waistChange <= -0.5) {
-      notes.push(`Weight is flat but waist is down ${Math.abs(waistChange).toFixed(1)} in — likely fat loss with muscle gain. No change needed.`);
+      notes.push(`Weight is flat but waist is down ${fmtL(Math.abs(waistChange), u)} — likely fat loss with muscle gain. No change needed.`);
     } else if (!blockCardioIncrease && p.cardioDeltaMin < (tgCap ? 5 : LIMITS.cardioMax)) {
       p.cardioDeltaMin += 5;
-      changes.push(`Weight flat for 2 weeks (${signed(twoWeek)} lb) with good consistency — cardio +5 min on cardio & recovery days.`);
+      changes.push(`Weight flat for 2 weeks (${fmtWDelta(twoWeek, u)}) with good consistency — cardio +5 min on cardio & recovery days.`);
     } else if (p.stepGoalDelta < LIMITS.stepsMax) {
       p.stepGoalDelta += 1000;
-      changes.push(`Weight flat for 2 weeks (${signed(twoWeek)} lb) — step goal +1,000/day.`);
+      changes.push(`Weight flat for 2 weeks (${fmtWDelta(twoWeek, u)}) — step goal +1,000/day.`);
     } else if (p.calorieDelta > LIMITS.kcalMin && plannedKcal - 100 >= LIMITS.kcalFloor && (hunger == null || hunger < 4)) {
       p.calorieDelta = Math.max(LIMITS.kcalMin, p.calorieDelta - 100);
       changes.push("Weight flat for 2 weeks with cardio and steps already increased — meals −100 kcal/day (slightly smaller grain portions).");
@@ -266,9 +268,9 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
       notes.push("Weight is flat, but the plan is already at its adjustment limits. Discuss next steps with your doctor or dietitian.");
     }
   } else if (weekly != null && weekly >= 1 && s.workoutPct >= 75) {
-    notes.push(`Average weight is up ${weekly.toFixed(1)} lb. One week is often water/salt — check portions and oil measurements; no plan change yet.`);
+    notes.push(`Average weight is up ${fmtW(weekly, u)}. One week is often water/salt — check portions and oil measurements; no plan change yet.`);
   } else if (weekly != null && weekly < 0) {
-    notes.push(`Average weight down ${Math.abs(weekly).toFixed(1)} lb vs last week — on track.`);
+    notes.push(`Average weight down ${fmtW(Math.abs(weekly), u)} vs last week — on track.`);
   } else if (w0 == null) {
     notes.push("No weigh-ins this week — log at least 2–3 so the check-in can track your trend.");
   }

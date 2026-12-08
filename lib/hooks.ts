@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { todayIso } from "@/lib/date";
 import { useStore } from "@/lib/store";
+import type { Units } from "@/lib/units";
 
 /** true once persisted data has been read from storage (avoids flashing defaults). */
 export function useHydrated(): boolean {
@@ -38,4 +39,11 @@ export function useNow(active: boolean, ms = 500): number {
     return () => window.clearInterval(id);
   }, [active, ms]);
   return now;
+}
+
+/** The user's chosen display units (select primitives: Zustand v5 selectors must not return new objects). */
+export function useUnits(): Units {
+  const weight = useStore((s) => s.settings.weightUnit) ?? "lb";
+  const length = useStore((s) => s.settings.lengthUnit) ?? "in";
+  return useMemo(() => ({ weight, length }), [weight, length]);
 }

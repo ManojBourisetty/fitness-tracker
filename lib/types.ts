@@ -38,7 +38,10 @@ export type BodyMeasurement = {
   id: string;
   date: IsoDate;
   weightLb?: number;
+  /** Waist at the navel, inches (kept as its own field for backward compatibility). */
   waistIn?: number;
+  /** Other tape-measure sites, inches (see lib/data/measurements.ts). */
+  sites?: Partial<Record<"neck" | "chest" | "hips" | "upperArm" | "forearm" | "thigh" | "calf", number>>;
   note?: string;
   createdAt: string;
 };
@@ -179,6 +182,9 @@ export type Settings = {
   stepGoal: number;
   sleepGoalHours: number;
   workoutTime: string;
+  /** Display/input units. Data is always stored in lb and inches. */
+  weightUnit: "lb" | "kg";
+  lengthUnit: "in" | "cm";
 };
 
 /* ------------------------------------------------------------------ */

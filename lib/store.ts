@@ -224,13 +224,15 @@ export const useStore = create<Store>()(
         }),
       dismissLipidReminder: (date) => set({ dismissedLipidReminderOn: date }),
 
-      importData: (d) => set({ ...initialData(), ...d, version: DATA_VERSION }),
+      importData: (d) => set(withDefaults(d)),
       resetAll: () => set(initialData()),
     }),
     {
       name: "my-fitness-journey",
       version: DATA_VERSION,
       storage: createJSONStorage(() => storageAdapter),
+      // Deep-merge nested objects so settings added in later versions get defaults.
+      merge: (persisted, current) => ({ ...current, ...withDefaults((persisted ?? {}) as Partial<AppData>) }),
       partialize: (s) => {
         // Persist data only (no functions).
         const data: Partial<AppData> = {};
@@ -241,6 +243,19 @@ export const useStore = create<Store>()(
     }
   )
 );
+
+/** Fill in any fields missing from older saved data or backups. */
+export function withDefaults(d: Partial<AppData>): AppData {
+  const base = initialData();
+  return {
+    ...base,
+    ...d,
+    profile: { ...base.profile, ...d.profile },
+    targets: { ...base.targets, ...d.targets },
+    settings: { ...base.settings, ...d.settings },
+    version: DATA_VERSION,
+  };
+}
 
 export function exportData(): AppData {
   const s = useStore.getState();

@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronLeft, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { FileAttachments } from "@/components/FileAttachments";
+import { UnitPicker } from "@/components/UnitPicker";
 import { Badge, Button, Card, CardTitle, Empty, Field, Input, Loading, Notice, PageHeader, Segmented } from "@/components/ui";
 import { FIELD_BY_KEY, SCAN_FIELDS, type ScanFieldDef } from "@/lib/data/baseline";
 import { fmt, isValidIso } from "@/lib/date";
-import { useHydrated, useToday } from "@/lib/hooks";
+import { useHydrated, useToday, useUnits } from "@/lib/hooks";
+import { displayUnit, scanIn, scanOut, type Units } from "@/lib/units";
 import { round } from "@/lib/nutrition";
 import { latestScan, originalScan } from "@/lib/progress";
 import { useStore } from "@/lib/store";
@@ -16,11 +18,15 @@ import type { InBodyScan, ScanValue } from "@/lib/types";
 const GROUPS = [...new Set(SCAN_FIELDS.map((f) => f.group))];
 const HEADLINE = SCAN_FIELDS.filter((f) => f.headline);
 
-function fmtVal(v: ScanValue | undefined, f: ScanFieldDef) {
+function fmtVal(v: ScanValue | undefined, f: ScanFieldDef, u: Units) {
   if (!v || v.value == null) return "—";
-  const unit = f.unit === "level" || f.unit === "ratio" ? "" : f.unit === "%" ? "%" : ` ${f.unit}`;
-  return `${v.value}${unit}`;
+  const c = scanOut(v.value, v.unit || f.unit, u);
+  const unit = c.unit === "level" || c.unit === "ratio" ? "" : c.unit === "%" ? "%" : ` ${c.unit}`;
+  return `${c.value}${unit}`;
 }
+
+/** Field label with the unit shown in the user's chosen units. */
+const unitLabel = (f: ScanFieldDef, u: Units) => (f.unit && f.unit !== "level" ? ` (${displayUnit(f.unit, u)})` : "");
 
 export default function InBodyPage() {
   const hydrated = useHydrated();
@@ -96,6 +102,7 @@ export default function InBodyPage() {
 
 function Compare({ orig, latest }: { orig: InBodyScan; latest: InBodyScan }) {
   const same = orig.id === latest.id;
+  const u = useUnits();
   return (
     <Card>
       <CardTitle>Original vs current</CardTitle>
@@ -128,12 +135,12 @@ function Compare({ orig, latest }: { orig: InBodyScan; latest: InBodyScan }) {
                     {f.estimate && <span className="block text-xs text-faint">estimate</span>}
                   </td>
                   <td className="py-2 pr-2 tabular-nums">
-                    {fmtVal(a, f)} {a && !a.verified && <Badge tone="warn">Unverified</Badge>}
+                    {fmtVal(a, f, u)} {a && !a.verified && <Badge tone="warn">Unverified</Badge>}
                   </td>
                   <td className="py-2 pr-2 tabular-nums">
-                    {same ? "—" : fmtVal(b, f)} {!same && b && !b.verified && <Badge tone="warn">Unverified</Badge>}
+                    {same ? "—" : fmtVal(b, f, u)} {!same && b && !b.verified && <Badge tone="warn">Unverified</Badge>}
                   </td>
-                  <td className="py-2 tabular-nums">{same || d == null ? "—" : `${d > 0 ? "+" : ""}${round(d, f.unit === "ratio" ? 3 : 1)}`}</td>
+                  <td className="py-2 tabular-nums">{same || d == null ? "—" : (() => { const c = f.unit === "lb" || f.unit === "in" ? scanOut(d, f.unit, u).value : round(d, f.unit === "ratio" ? 3 : 1); return `${c > 0 ? "+" : ""}${c}`; })()}</td>
                 </tr>
               );
             })}
@@ -176,16 +183,26 @@ function ScanDetail({ scan }: { scan: InBodyScan }) {
 function ValueRow({ scan, f }: { scan: InBodyScan; f: ScanFieldDef }) {
   const update = useStore((s) => s.updateScanValue);
   const v = scan.values[f.key];
+  const u = useUnits();
+  const base = v.unit || f.unit;
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(v.value == null ? "" : String(v.value));
+  const [draft, setDraft] = useState("");
 
   return (
     <li className="px-3 py-2">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 text-[15px]">{f.label}</span>
-        <span className="font-semibold tabular-nums">{fmtVal(v, f)}</span>
+        <span className="font-semibold tabular-nums">{fmtVal(v, f, u)}</span>
         {v.verified ? <ShieldCheck className="h-4 w-4 text-success" aria-label="Verified" /> : <Badge tone="warn">Unverified</Badge>}
-        <Button size="sm" variant="ghost" onClick={() => setEditing(!editing)} aria-label={`Edit ${f.label}`}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setDraft(v.value == null ? "" : String(scanOut(v.value, base, u).value));
+            setEditing(!editing);
+          }}
+          aria-label={`Edit ${f.label}`}
+        >
           <Pencil className="h-4 w-4" />
         </Button>
       </div>
@@ -193,12 +210,12 @@ function ValueRow({ scan, f }: { scan: InBodyScan; f: ScanFieldDef }) {
       {editing && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Input type="number" inputMode="decimal" step="any" value={draft} onChange={(e) => setDraft(e.target.value)} className="w-32" aria-label={`Correct value for ${f.label}`} />
-          <span className="text-sm text-muted">{f.unit}</span>
+          <span className="text-sm text-muted">{displayUnit(base, u)}</span>
           <Button
             size="sm"
             onClick={() => {
               const n = parseFloat(draft);
-              update(scan.id, f.key, { value: Number.isFinite(n) ? n : null, verified: Number.isFinite(n), note: Number.isFinite(n) ? "Entered manually from the paper report." : v.note });
+              update(scan.id, f.key, { value: Number.isFinite(n) ? scanIn(n, base, u) : null, verified: Number.isFinite(n), note: Number.isFinite(n) ? "Entered manually from the paper report." : v.note });
               setEditing(false);
             }}
           >
@@ -230,6 +247,7 @@ function ScanImages({ scan }: { scan: InBodyScan }) {
 function History() {
   const scans = useStore((s) => s.scans);
   const del = useStore((s) => s.deleteScan);
+  const u = useUnits();
   const [open, setOpen] = useState<string | null>(null);
   const sorted = [...scans].sort((a, b) => b.date.localeCompare(a.date));
   if (!sorted.length) return <Empty title="No scans" />;
@@ -244,7 +262,7 @@ function History() {
               </p>
               <p className="text-sm text-muted">
                 {HEADLINE.slice(0, 5)
-                  .map((f) => `${FIELD_BY_KEY[f.key].label.split(" (")[0]}: ${fmtVal(s.values[f.key], f)}`)
+                  .map((f) => `${FIELD_BY_KEY[f.key].label.split(" (")[0]}: ${fmtVal(s.values[f.key], f, u)}`)
                   .join(" · ")}
               </p>
             </div>
@@ -272,6 +290,7 @@ function History() {
 
 function AddScan({ today, onDone }: { today: string; onDone: () => void }) {
   const addScan = useStore((s) => s.addScan);
+  const u = useUnits();
   const [date, setDate] = useState(today);
   const [time, setTime] = useState("");
   const [vals, setVals] = useState<Record<string, string>>({});
@@ -287,7 +306,8 @@ function AddScan({ today, onDone }: { today: string; onDone: () => void }) {
       if (s.trim() === "") continue;
       const n = parseFloat(s);
       if (!Number.isFinite(n)) return setErr(`${FIELD_BY_KEY[k].label} isn't a number.`);
-      values[k] = { value: n, unit: FIELD_BY_KEY[k].unit, verified: true, note: "Entered manually." };
+      const unit = FIELD_BY_KEY[k].unit;
+      values[k] = { value: scanIn(n, unit, u), unit, verified: true, note: `Entered manually${unit === "lb" || unit === "in" ? ` (typed in ${displayUnit(unit, u)})` : ""}.` };
     }
     if (!values.weight) return setErr("Weight is required.");
     addScan({ date, time: time || undefined, source: "manual-entry", imageIds, values });
@@ -296,8 +316,8 @@ function AddScan({ today, onDone }: { today: string; onDone: () => void }) {
 
   return (
     <Card>
-      <CardTitle>Add a new InBody scan</CardTitle>
-      <p className="mb-3 text-sm text-muted">Upload the report, then type the numbers exactly as printed. Leave anything you don&apos;t have blank — nothing is estimated. After saving, run the weekly check-in to update your plan.</p>
+      <CardTitle action={<UnitPicker compact />}>Add a new InBody scan</CardTitle>
+      <p className="mb-3 text-sm text-muted">Upload the report, pick the units your report is printed in (top right), then type the numbers exactly as printed. Leave anything you don&apos;t have blank — nothing is estimated. After saving, run the weekly check-in to update your plan.</p>
       <div className="mb-4">
         <FileAttachments ids={imageIds} onChange={setImageIds} label="Upload scan photo / PDF" />
       </div>
@@ -309,7 +329,7 @@ function AddScan({ today, onDone }: { today: string; onDone: () => void }) {
           <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </Field>
         {fields.map((f) => (
-          <Field key={f.key} label={`${f.label}${f.unit && f.unit !== "level" ? ` (${f.unit})` : ""}`}>
+          <Field key={f.key} label={`${f.label}${unitLabel(f, u)}`}>
             <Input type="number" inputMode="decimal" step="any" value={vals[f.key] ?? ""} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
           </Field>
         ))}

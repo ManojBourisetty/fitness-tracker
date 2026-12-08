@@ -6,7 +6,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button, Card, CardTitle, Field, Input, Loading, Notice, PageHeader, RowLink } from "@/components/ui";
 import { SCAN_SHEET_TARGETS } from "@/lib/data/baseline";
 import { fmt, isValidIso, todayIso } from "@/lib/date";
-import { useHydrated } from "@/lib/hooks";
+import { useHydrated, useUnits } from "@/lib/hooks";
+import { fmtHeight, fmtW, lIn, lOut, wIn, wOut } from "@/lib/units";
+import { UnitPicker } from "@/components/UnitPicker";
 import { getImage, putImage } from "@/lib/imageStore";
 import { originalScan } from "@/lib/progress";
 import { programEnd } from "@/lib/schedule";
@@ -37,6 +39,7 @@ const posNum = (s: string, min = 0, max = 100000) => {
 export default function ProfilePage() {
   const hydrated = useHydrated();
   const data = useStore();
+  const u = useUnits();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
   if (!hydrated) return <Loading />;
@@ -90,6 +93,12 @@ export default function ProfilePage() {
     <div className="space-y-4">
       <PageHeader title="Profile" subtitle="Your details, goals and targets. Everything is editable." />
 
+      <Card>
+        <CardTitle>Units</CardTitle>
+        <UnitPicker />
+        <p className="mt-2 text-xs text-faint">Applies everywhere — body weight, gym weights, tape measurements, height, charts and InBody values. Your data is stored once and converted for display, so switching back and forth is safe.</p>
+      </Card>
+
       <Card className="divide-y divide-border p-2 md:p-2">
         <RowLink href="/profile/safety" icon={ShieldAlert} title="Medical safety" subtitle="Triglycerides, warning signs, exercise clearance" />
         <RowLink href="/progress/inbody" icon={HeartPulse} title="Original InBody scan" subtitle={`${fmt(orig.date, { month: "short", day: "numeric", year: "numeric" })} · verify unclear values`} />
@@ -99,11 +108,11 @@ export default function ProfilePage() {
         <CardTitle>Starting measurements (from your original InBody scan)</CardTitle>
         <div className="grid grid-cols-2 gap-2 text-[15px] md:grid-cols-4">
           {[
-            ["Weight", `${ov.weight?.value} lb`],
+            ["Weight", fmtW(ov.weight?.value, u)],
             ["Body fat", `${ov.percentBodyFat?.value}%`],
-            ["Fat mass", `${ov.bodyFatMass?.value} lb`],
-            ["Skeletal muscle", `${ov.skeletalMuscleMass?.value} lb`],
-            ["Lean body mass", `${ov.leanBodyMass?.value} lb`],
+            ["Fat mass", fmtW(ov.bodyFatMass?.value, u)],
+            ["Skeletal muscle", fmtW(ov.skeletalMuscleMass?.value, u)],
+            ["Lean body mass", fmtW(ov.leanBodyMass?.value, u)],
             ["Visceral fat level", `${ov.visceralFatLevel?.value}`],
             ["BMI", `${ov.bmi?.value}`],
             ["BMR (estimate)", `${ov.bmr?.value?.toLocaleString()} kcal/day`],
@@ -129,8 +138,8 @@ export default function ProfilePage() {
           <Field label="Age">
             <Commit type="number" inputMode="numeric" value={p.age} onCommit={(v) => posNum(v, 10, 110) && data.updateProfile({ age: posNum(v)! })} />
           </Field>
-          <Field label="Height (inches)" hint={`${Math.floor(p.heightIn / 12)} ft ${p.heightIn % 12} in`}>
-            <Commit type="number" inputMode="decimal" value={p.heightIn} onCommit={(v) => posNum(v, 40, 100) && data.updateProfile({ heightIn: posNum(v)! })} />
+          <Field label={`Height (${u.length === "cm" ? "cm" : "inches"})`} hint={`${fmtHeight(p.heightIn, { ...u, length: "in" })} · ${fmtHeight(p.heightIn, { ...u, length: "cm" })}`}>
+            <Commit type="number" inputMode="decimal" value={lOut(p.heightIn, u)} onCommit={(v) => { const n = parseFloat(v); const h = Number.isFinite(n) ? lIn(n, u) : NaN; if (h >= 40 && h <= 100) data.updateProfile({ heightIn: h }); }} />
           </Field>
           <Field label="Current activity">
             <Commit value={p.activity} onCommit={(v) => data.updateProfile({ activity: v })} />
@@ -153,11 +162,11 @@ export default function ProfilePage() {
           <Field label="Program start date" hint={`Ends ${fmt(programEnd(p.programStart), { month: "short", day: "numeric", year: "numeric" })}`}>
             <Commit type="date" value={p.programStart} onCommit={(v) => isValidIso(v) && data.updateProfile({ programStart: v })} />
           </Field>
-          <Field label="6-month goal: low (lb)">
-            <Commit type="number" inputMode="decimal" value={p.goalWeightLow} onCommit={(v) => posNum(v, 100, 600) && data.updateProfile({ goalWeightLow: posNum(v)! })} />
+          <Field label={`6-month goal: low (${u.weight})`}>
+            <Commit type="number" inputMode="decimal" value={wOut(p.goalWeightLow, u)} onCommit={(v) => { const n = parseFloat(v); const lb = Number.isFinite(n) ? wIn(n, u) : NaN; if (lb >= 100 && lb <= 600) data.updateProfile({ goalWeightLow: lb }); }} />
           </Field>
-          <Field label="6-month goal: high (lb)">
-            <Commit type="number" inputMode="decimal" value={p.goalWeightHigh} onCommit={(v) => posNum(v, 100, 600) && data.updateProfile({ goalWeightHigh: posNum(v)! })} />
+          <Field label={`6-month goal: high (${u.weight})`}>
+            <Commit type="number" inputMode="decimal" value={wOut(p.goalWeightHigh, u)} onCommit={(v) => { const n = parseFloat(v); const lb = Number.isFinite(n) ? wIn(n, u) : NaN; if (lb >= 100 && lb <= 600) data.updateProfile({ goalWeightHigh: lb }); }} />
           </Field>
           <Field label="Daily step goal">
             <Commit type="number" inputMode="numeric" value={s.stepGoal} onCommit={(v) => posNum(v, 1000, 40000) && data.updateSettings({ stepGoal: posNum(v)! })} />
@@ -165,8 +174,8 @@ export default function ProfilePage() {
           <Field label="Daily water goal (ml)">
             <Commit type="number" inputMode="numeric" value={s.waterGoalMl} onCommit={(v) => posNum(v, 500, 8000) && data.updateSettings({ waterGoalMl: posNum(v)! })} />
           </Field>
-          <Field label="Weight increase step (lb)" hint="Used for 'add weight' suggestions">
-            <Commit type="number" inputMode="decimal" value={s.weightIncrementLb} onCommit={(v) => posNum(v, 1, 25) && data.updateSettings({ weightIncrementLb: posNum(v)! })} />
+          <Field label={`Weight increase step (${u.weight})`} hint="Used for 'add weight' suggestions">
+            <Commit type="number" inputMode="decimal" value={wOut(s.weightIncrementLb, u)} onCommit={(v) => { const n = parseFloat(v); const lb = Number.isFinite(n) ? wIn(n, u) : NaN; if (lb >= 0.5 && lb <= 25) data.updateSettings({ weightIncrementLb: lb }); }} />
           </Field>
         </div>
         <label className="mt-3 flex min-h-11 items-center gap-2 text-[15px]">

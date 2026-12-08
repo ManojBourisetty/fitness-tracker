@@ -1,5 +1,6 @@
 import { activeAdjustment, effectiveStepGoal } from "@/lib/adjustment";
 import { FIELD_BY_KEY } from "@/lib/data/baseline";
+import { fmtWDelta, unitsOf } from "@/lib/units";
 import { addDays, daysBetween, startOfWeek, weekDates } from "@/lib/date";
 import { mealMacros, plannedMeals } from "@/lib/nutrition";
 import { templateForDate } from "@/lib/schedule";
@@ -98,6 +99,14 @@ export function waistSeries(data: AppData): Point[] {
   return data.measurements.filter((m) => m.waistIn != null).map((m) => ({ date: m.date, value: m.waistIn!, kind: "measured" as const, label: "Tape measure" }));
 }
 
+/** Tape-measure series for any site (waist uses the dedicated waistIn field). Inches. */
+export function siteSeries(data: AppData, key: string): Point[] {
+  if (key === "waist") return waistSeries(data);
+  return data.measurements
+    .filter((m) => m.sites?.[key as keyof NonNullable<typeof m.sites>] != null)
+    .map((m) => ({ date: m.date, value: m.sites![key as keyof NonNullable<typeof m.sites>]!, kind: "measured" as const, label: "Tape measure" }));
+}
+
 export function scanSeries(data: AppData, key: string): Point[] {
   return data.scans
     .filter((s) => s.values[key]?.value != null)
@@ -188,7 +197,7 @@ export function weeklyReview(data: AppData, weekStart: IsoDate, today: IsoDate):
   let weeklyChange: number | null = null;
   if (inWeek.length && prev.length) {
     weeklyChange = avg(inWeek.map((m) => m.weightLb!)) - avg(prev.map((m) => m.weightLb!));
-    stats.push({ label: "Avg weight vs last week", value: `${weeklyChange > 0 ? "+" : ""}${weeklyChange.toFixed(1)} lb` });
+    stats.push({ label: "Avg weight vs last week", value: fmtWDelta(weeklyChange, unitsOf(data.settings)) });
   } else {
     obs.push("Not enough weigh-ins to compare with last week (log at least one weight in each week).");
   }

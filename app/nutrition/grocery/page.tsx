@@ -8,7 +8,7 @@ import { activeAdjustment } from "@/lib/adjustment";
 import { foodById, type Food } from "@/lib/data/foods";
 import { prepTasks } from "@/lib/data/meals";
 import { addDays, fmt, startOfWeek, weekDates } from "@/lib/date";
-import { useHydrated, useToday } from "@/lib/hooks";
+import { useHydrated, useToday, useUnits } from "@/lib/hooks";
 import { household, plannedMeals, round } from "@/lib/nutrition";
 import { useStore } from "@/lib/store";
 
@@ -18,6 +18,8 @@ export default function GroceryPage() {
   const hydrated = useHydrated();
   const today = useToday();
   const data = useStore();
+  const u = useUnits();
+  const bulk = (grams: number) => (u.weight === "kg" ? `${round(grams / 1000, 2)} kg` : `${round(grams / 453.6, 1)} lb`);
   const [tab, setTab] = useState<"grocery" | "prep">("grocery");
   const [which, setWhich] = useState<"this" | "next">("this");
   if (!hydrated || !today) return <Loading />;
@@ -52,9 +54,9 @@ export default function GroceryPage() {
                   const dry = f.dryFactor ? g / f.dryFactor : null;
                   const buy =
                     f.id === "chicken"
-                      ? `≈ ${round(g / 0.75)} g raw (${round(g / 0.75 / 453.6, 1)} lb) for ${round(g)} g cooked`
+                      ? `≈ ${round(g / 0.75)} g raw (${bulk(g / 0.75)}) for ${round(g)} g cooked`
                       : dry
-                        ? `≈ ${round(dry)} g dry (${round(dry / 453.6, 1)} lb) → ${round(g)} g cooked`
+                        ? `≈ ${round(dry)} g dry (${bulk(dry)}) → ${round(g)} g cooked`
                         : `${round(g)} g (${household(id, g).replace("≈ ", "≈ ")})`;
                   return <Checkbox key={id} checked={Boolean(checks[id])} onChange={(v) => data.setGroceryCheck(week, id, v)} label={f.name} sub={buy} />;
                 })}
