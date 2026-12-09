@@ -6,8 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Apple, Dumbbell, House, LineChart, UserRound } from "lucide-react";
 import { OfflineSupport } from "@/components/OfflineSupport";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { useHydrated } from "@/lib/hooks";
-import { startSync } from "@/lib/sync";
+import { AuthGate } from "@/components/AuthGate";
+import { isActiveStatus, startSync, syncConfigured, useSync } from "@/lib/sync";
 
 const NAV = [
   { href: "/", label: "Today", icon: House },
@@ -24,18 +24,28 @@ function isActive(path: string, href: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [storageError, setStorageError] = useState(false);
-  const hydrated = useHydrated();
 
-  // Cloud sync (no-op unless configured) starts once saved data has loaded.
+  // Loads the signed-in user's data (or this device's, without accounts) and starts syncing.
   useEffect(() => {
-    if (hydrated) startSync();
-  }, [hydrated]);
+    startSync();
+  }, []);
 
   useEffect(() => {
     const on = () => setStorageError(true);
     window.addEventListener("mfj-storage-error", on);
     return () => window.removeEventListener("mfj-storage-error", on);
   }, []);
+
+  const status = useSync((s) => s.status);
+  if (syncConfigured && !isActiveStatus(status)) {
+    // Signed out (or still checking): only the sign-in screen, no app or data.
+    return (
+      <>
+        <OfflineSupport />
+        <AuthGate>{null}</AuthGate>
+      </>
+    );
+  }
 
   return (
     <div className="md:flex">
@@ -86,7 +96,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-8">{children}</main>
+        <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-8">
+          <AuthGate>{children}</AuthGate>
+        </main>
       </div>
 
       {/* Mobile bottom nav */}

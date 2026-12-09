@@ -18,7 +18,8 @@ import { activeAdjustment } from "@/lib/adjustment";
 import { addDays, daysBetween, fmt } from "@/lib/date";
 import { fmtL, fmtLDelta, fmtW, fmtWDelta, unitsOf } from "@/lib/units";
 import { mealMacros, plannedMeals } from "@/lib/nutrition";
-import { weekSummary, weightSeries } from "@/lib/progress";
+import { startWeight, weekSummary, weightSeries } from "@/lib/progress";
+import { neededPerWeek, onTrackWeight } from "@/lib/goal";
 import type { AppData } from "@/lib/store";
 import type { InBodyScan, IsoDate, PlanAdjustment, StrengthMode } from "@/lib/types";
 
@@ -137,6 +138,25 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
       tone: weekly == null ? "neutral" : weekly < 0 ? "good" : "neutral",
     });
 
+  // Pace toward the six-month goal (top of the goal range, e.g. under 100 kg).
+  const prof = data.profile;
+  let behindPace = false;
+  let pacePct = 0;
+  if (w0 != null && prof.goalWeightHigh > 0) {
+    const onTrack = onTrackWeight(prof, startWeight(data), weekEnd);
+    const gap = w0 - onTrack;
+    const need = neededPerWeek(prof, w0, weekEnd);
+    pacePct = need.pctPerWeek;
+    const reached = w0 <= prof.goalWeightHigh;
+    behindPace = !reached && gap > 2.2; // more than ~1 kg behind the even path
+    metrics.push({
+      label: "Goal pace",
+      value: reached ? "Goal reached" : Math.abs(gap) < 1 ? "On pace" : gap < 0 ? `${fmtW(-gap, u)} ahead` : `${fmtW(gap, u)} behind`,
+      detail: reached ? `Under ${fmtW(prof.goalWeightHigh, u, 0)}` : `Need ≈ ${fmtW(need.lbPerWeek, u)}/week to reach ${fmtW(prof.goalWeightHigh, u, 0)}`,
+      tone: reached || gap <= 1 ? "good" : behindPace ? "warn" : "neutral",
+    });
+  }
+
   const waists = data.measurements.filter((m) => m.waistIn != null && m.date <= weekEnd);
   const waistNow = waists.filter((m) => m.date >= weekStart).at(-1);
   const waistBefore = waists.filter((m) => m.date < weekStart).at(-1);
@@ -251,21 +271,26 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
       changes.push(`Weight has dropped faster than ~1.2% per week for 2 weeks — meals +${next - p.calorieDelta} kcal/day (a little more rice/roti/quinoa at lunch & dinner) to slow the rate of loss.`);
       p.calorieDelta = next;
     }
-  } else if (twoWeek != null && Math.abs(twoWeek) <= 0.6 && s.workoutPct >= 75 && !recoveryFlag) {
-    // Plateau with good consistency.
+  } else if (
+    s.workoutPct >= 75 &&
+    !recoveryFlag &&
+    ((twoWeek != null && Math.abs(twoWeek) <= 0.6) || (behindPace && twoWeek != null && twoWeek > -(w0 ?? 0) * 0.005 * 2))
+  ) {
+    // Plateau, or behind the goal pace and losing less than ~0.5%/week, with good consistency.
+    const why = twoWeek != null && Math.abs(twoWeek) <= 0.6 ? `Weight flat for 2 weeks (${fmtWDelta(twoWeek, u)})` : `Behind the pace for your goal (${fmtWDelta(twoWeek ?? 0, u)} in 2 weeks)`;
     if (waistChange != null && waistChange <= -0.5) {
       notes.push(`Weight is flat but waist is down ${fmtL(Math.abs(waistChange), u)} — likely fat loss with muscle gain. No change needed.`);
     } else if (!blockCardioIncrease && p.cardioDeltaMin < (tgCap ? 5 : LIMITS.cardioMax)) {
       p.cardioDeltaMin += 5;
-      changes.push(`Weight flat for 2 weeks (${fmtWDelta(twoWeek, u)}) with good consistency — cardio +5 min on cardio & recovery days.`);
+      changes.push(`${why} with good consistency — cardio +5 min on cardio & recovery days.`);
     } else if (p.stepGoalDelta < LIMITS.stepsMax) {
       p.stepGoalDelta += 1000;
-      changes.push(`Weight flat for 2 weeks (${fmtWDelta(twoWeek, u)}) — step goal +1,000/day.`);
+      changes.push(`${why} — step goal +1,000/day.`);
     } else if (p.calorieDelta > LIMITS.kcalMin && plannedKcal - 100 >= LIMITS.kcalFloor && (hunger == null || hunger < 4)) {
       p.calorieDelta = Math.max(LIMITS.kcalMin, p.calorieDelta - 100);
-      changes.push("Weight flat for 2 weeks with cardio and steps already increased — meals −100 kcal/day (slightly smaller grain portions).");
+      changes.push(`${why}, with cardio and steps already increased — meals −100 kcal/day (slightly smaller grain portions).`);
     } else {
-      notes.push("Weight is flat, but the plan is already at its adjustment limits. Discuss next steps with your doctor or dietitian.");
+      notes.push(`${why}, but the plan is already at its safety limits. Discuss next steps with your doctor or dietitian, or give the goal more time.`);
     }
   } else if (weekly != null && weekly >= 1 && s.workoutPct >= 75) {
     notes.push(`Average weight is up ${fmtW(weekly, u)}. One week is often water/salt — check portions and oil measurements; no plan change yet.`);
@@ -274,6 +299,8 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
   } else if (w0 == null) {
     notes.push("No weigh-ins this week — log at least 2–3 so the check-in can track your trend.");
   }
+
+  if (pacePct > 1) notes.push(`Reaching the goal on time now needs about ${pacePct.toFixed(1)}% of body weight per week — faster than the ~1%/week the plan will push for. It won't cut further than its limits; giving the goal a few extra weeks is the safer option.`);
 
   // 6. Hunger / energy
   if (hunger != null && hunger >= 4 && p.calorieDelta < LIMITS.kcalMax && !changes.some((c) => c.includes("meals +"))) {

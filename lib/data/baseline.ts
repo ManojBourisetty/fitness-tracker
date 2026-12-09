@@ -1,3 +1,4 @@
+import { DEFAULT_GOAL_HIGH_LB, DEFAULT_GOAL_LOW_LB } from "@/lib/goal";
 import type { InBodyScan, LabResult, NutritionTargets, Profile, ScanValue, Settings } from "@/lib/types";
 
 /**
@@ -148,6 +149,9 @@ export const BASELINE_TRIGLYCERIDES: LabResult = {
   createdAt: "2026-12-05T00:00:00",
 };
 
+export const OLD_MAIN_GOAL = "Lose body fat, look leaner, maintain muscle, improve strength, and become healthier.";
+export const MAIN_GOAL = "Get below 100 kg (220 lb) in six months: lose body fat, maintain muscle, improve strength, and become healthier.";
+
 export const DEFAULT_PROFILE: Profile = {
   name: "",
   age: 30,
@@ -155,17 +159,17 @@ export const DEFAULT_PROFILE: Profile = {
   heightIn: 72,
   gym: "Crunch Fitness",
   activity: "Some walking, no established regular gym routine",
-  mainGoal: "Lose body fat, look leaner, maintain muscle, improve strength, and become healthier.",
+  mainGoal: MAIN_GOAL,
   medicalNotes:
     "Last reported triglycerides 500 mg/dL (February 2026). No medications currently reported. No exercise limitations reported.",
   programStart: "2026-12-07",
-  goalWeightLow: 235,
-  goalWeightHigh: 245,
+  goalWeightLow: DEFAULT_GOAL_LOW_LB,
+  goalWeightHigh: DEFAULT_GOAL_HIGH_LB,
 };
 
 /**
  * Default targets. Calories follow the handwritten note on the scan (≈2,200).
- * Protein is set lower than the note's 220 g (≈1.4 g/kg of a ~240 lb goal weight)
+ * Protein is set lower than the note's 220 g (≈1.6 g/kg of the ~99 kg goal weight)
  * so the plan doesn't default to very high protein; both are editable, and the
  * Profile page has a one-tap "use scan-sheet values" option.
  */

@@ -13,22 +13,22 @@ export function SyncCard() {
   if (!syncConfigured) {
     return (
       <Card>
-        <CardTitle icon={CloudOff}>Sync across devices</CardTitle>
-        <p className="text-[15px] text-muted">Cloud sync isn&apos;t switched on for this site yet, so data stays on this device. Use Export backup below to move it.</p>
+        <CardTitle icon={CloudOff}>Account</CardTitle>
+        <p className="text-[15px] text-muted">Accounts aren&apos;t switched on for this site yet, so data stays on this device. Use Export backup below to move it.</p>
       </Card>
     );
   }
   return (
     <Card>
       <span id="sync" className="block -translate-y-20" aria-hidden />
-      <CardTitle icon={Cloud}>Sync across devices</CardTitle>
-      {st.status === "signed-out" ? <SignIn /> : <SignedIn />}
+      <CardTitle icon={Cloud}>Account</CardTitle>
+      {st.status === "signed-out" ? <SignInForm /> : <SignedIn />}
       {st.hasReplacedCopy && <ReplacedCopy />}
     </Card>
   );
 }
 
-function SignIn() {
+export function SignInForm({ intro = true }: { intro?: boolean }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -49,9 +49,11 @@ function SignIn() {
 
   return (
     <div className="space-y-3">
-      <p className="text-[15px] text-muted">
-        Sign in with your email to keep your data in sync on your phone, tablet and computer, and safe if this browser is cleared. No password: we email you a sign-in link.
-      </p>
+      {intro && (
+        <p className="text-[15px] text-muted">
+          Sign in with your email. Your data is saved to your account and shows up on any device you sign in on. No password: we email you a sign-in link and code.
+        </p>
+      )}
       {!sent ? (
         <form
           className="flex flex-wrap items-end gap-2"
@@ -107,28 +109,36 @@ function SignIn() {
   );
 }
 
+export function ChooseCopy() {
+  const st = useSync();
+  const [busy, setBusy] = useState(false);
+  if (st.status !== "choose" || !st.choice) return null;
+  const remoteLogged = hasLoggedData(st.choice.data);
+  const pick = (k: "cloud" | "device") => {
+    setBusy(true);
+    choose(k).finally(() => setBusy(false));
+  };
+  return (
+    <div className="space-y-3">
+      <Notice tone="warn" title="This device and your account have different data">
+        Your account already has data{remoteLogged ? "" : " (mostly empty)"}, last saved {fmtWhen(st.choice.updated_at)}. This device also has data saved before you signed in. Which copy should be kept? The other one stays on this device so you can download it from Profile.
+      </Notice>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => pick("cloud")}>
+          Use my account&apos;s data
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => pick("device")}>
+          Use this device&apos;s data
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function SignedIn() {
   const st = useSync();
   const [busy, setBusy] = useState(false);
-
-  if (st.status === "choose" && st.choice) {
-    const remoteLogged = hasLoggedData(st.choice.data);
-    return (
-      <div className="space-y-3">
-        <Notice tone="warn" title="This device and your account have different data">
-          Your account already has data{remoteLogged ? "" : " (mostly empty)"}, last saved {fmtWhen(st.choice.updated_at)}. Which copy should be kept? The other one stays on this device so you can download it.
-        </Notice>
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={() => (setBusy(true), choose("cloud").finally(() => setBusy(false)))}>
-            Use my account&apos;s data
-          </Button>
-          <Button variant="secondary" disabled={busy} onClick={() => (setBusy(true), choose("device").finally(() => setBusy(false)))}>
-            Use this device&apos;s data
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  if (st.status === "choose") return <p className="text-[15px] text-muted">Choose which copy to keep using the prompt at the top of the page.</p>;
 
   const label =
     st.status === "syncing"
@@ -141,28 +151,35 @@ function SignedIn() {
             ? `Synced ${fmtWhen(st.lastSyncedAt)}`
             : "Connected";
 
+  const doSignOut = async () => {
+    if (!confirm("Sign out? Your data stays in your account and is removed from this device.")) return;
+    setBusy(true);
+    try {
+      if (!(await signOut())) {
+        if (confirm("Some changes haven't reached your account yet (you may be offline). Sign out anyway and lose them?")) await signOut(true);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
       <p className="text-[15px]">
-        Signed in as <strong>{st.email}</strong>.
+        Signed in as <strong data-testid="account-email">{st.email}</strong>.
       </p>
       <p className={`text-sm ${st.status === "error" ? "text-danger" : "text-muted"}`} aria-live="polite" data-testid="sync-status">
         {label}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={st.status === "syncing"} onClick={() => void syncNow()}>
+        <Button variant="secondary" disabled={st.status === "syncing" || busy} onClick={() => void syncNow()}>
           <RefreshCw className="h-4 w-4" aria-hidden /> Sync now
         </Button>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            if (confirm("Sign out? Your data stays on this device but stops syncing.")) void signOut();
-          }}
-        >
+        <Button variant="ghost" disabled={busy} onClick={() => void doSignOut()}>
           <LogOut className="h-4 w-4" aria-hidden /> Sign out
         </Button>
       </div>
-      <p className="text-xs text-faint">Changes upload a couple of seconds after you make them and download when you open the app. If two devices edit at the same time, the latest edit wins and the other copy is kept below.</p>
+      <p className="text-xs text-faint">Your data is saved to your account and on this device (so the app works offline). Changes upload a couple of seconds after you make them. If two devices edit at the same time, the latest edit wins and the other copy is kept below.</p>
     </div>
   );
 }

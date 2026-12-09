@@ -125,19 +125,19 @@ export const weeklySchedule: string[] = [
 export type Milestone = {
   month: number;
   title: string;
-  weightRange: [number, number];
   goals: string[];
 };
 
 /**
- * Flexible milestones (about 0.5–1% of body weight per week early on, tapering).
+ * Monthly milestones. Each month's weight guide is computed from the goal in
+ * Profile (lib/goal.ts): an even path from the start weight to the goal,
+ * about 0.6–0.7% of body weight per week for the default under-100 kg goal.
  * These are guides, not deadlines.
  */
 export const milestones: Milestone[] = [
   {
     month: 1,
     title: "Foundations",
-    weightRange: [252, 257],
     goals: [
       "Get an updated fasting lipid panel and discuss results with your doctor.",
       "Learn every machine with 2 sets per exercise at an easy–moderate effort.",
@@ -148,7 +148,6 @@ export const milestones: Milestone[] = [
   {
     month: 2,
     title: "Consistency",
-    weightRange: [248, 253],
     goals: [
       "Move to 3 sets on exercises that feel comfortable.",
       "Cardio walks up to 25 minutes.",
@@ -159,25 +158,21 @@ export const milestones: Milestone[] = [
   {
     month: 3,
     title: "Building strength",
-    weightRange: [244, 250],
     goals: ["Repeat the InBody scan (same time of day, same prep).", "Add weight on most machines vs. week 1.", "Cardio walks up to 30 minutes."],
   },
   {
     month: 4,
     title: "Momentum",
-    weightRange: [241, 248],
     goals: ["Repeat lipid testing if your doctor recommends it.", "Keep protein and fiber targets most days.", "Sleep 7–8 hours most nights."],
   },
   {
     month: 5,
     title: "Refine",
-    weightRange: [238, 246],
     goals: ["Review the plan with your doctor/trainer before increasing intensity.", "Waist measurement trending down.", "Strength still improving."],
   },
   {
     month: 6,
     title: "Six-month check-in",
-    weightRange: [235, 245],
     goals: ["InBody re-scan and compare with your original scan.", "Updated labs with your doctor.", "Plan the next 6 months."],
   },
 ];

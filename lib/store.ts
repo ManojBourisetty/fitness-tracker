@@ -7,6 +7,8 @@ import {
   DEFAULT_PROFILE,
   DEFAULT_SETTINGS,
   DEFAULT_TARGETS,
+  MAIN_GOAL,
+  OLD_MAIN_GOAL,
   ORIGINAL_SCAN,
 } from "@/lib/data/baseline";
 import { uid } from "@/lib/date";
@@ -31,7 +33,12 @@ import type {
   WorkoutLog,
 } from "@/lib/types";
 
-export const DATA_VERSION = 1;
+/**
+ * 2: six-month goal changed to under 100 kg (96–99 kg). Data saved by version 1
+ * gets the new goal when it loads (also backups and synced copies).
+ */
+export const DATA_VERSION = 2;
+export const STORE_NAME = "my-fitness-journey";
 
 export type AppData = {
   version: number;
@@ -228,8 +235,12 @@ export const useStore = create<Store>()(
       resetAll: () => set(initialData()),
     }),
     {
-      name: "my-fitness-journey",
+      name: STORE_NAME,
+      // Loaded explicitly by startSync() once we know whose data to load.
+      skipHydration: true,
       version: DATA_VERSION,
+      // Upgrades happen in withDefaults (via merge), which sees the saved data's own version.
+      migrate: (persisted) => persisted as Store,
       storage: createJSONStorage(() => storageAdapter),
       // Deep-merge nested objects so settings added in later versions get defaults.
       merge: (persisted, current) => ({ ...current, ...withDefaults((persisted ?? {}) as Partial<AppData>) }),
@@ -247,10 +258,17 @@ export const useStore = create<Store>()(
 /** Fill in any fields missing from older saved data or backups. */
 export function withDefaults(d: Partial<AppData>): AppData {
   const base = initialData();
+  const profile = { ...base.profile, ...d.profile };
+  if ((d.version ?? 1) < 2) {
+    // v2: new six-month goal (under 100 kg).
+    profile.goalWeightLow = base.profile.goalWeightLow;
+    profile.goalWeightHigh = base.profile.goalWeightHigh;
+    if (!profile.mainGoal || profile.mainGoal === OLD_MAIN_GOAL) profile.mainGoal = MAIN_GOAL;
+  }
   return {
     ...base,
     ...d,
-    profile: { ...base.profile, ...d.profile },
+    profile,
     targets: { ...base.targets, ...d.targets },
     settings: { ...base.settings, ...d.settings },
     version: DATA_VERSION,

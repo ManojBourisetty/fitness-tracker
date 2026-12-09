@@ -65,7 +65,7 @@ export default function ProgressPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardTitle>Weight ({u.weight})</CardTitle>
-          <TrendChart points={asW(ws)} unit={u.weight} goalBand={[wOut(data.profile.goalWeightLow, u), wOut(data.profile.goalWeightHigh, u)]} goalLabel="6-month range" />
+          <TrendChart points={asW(ws)} unit={u.weight} goalBand={[wOut(data.profile.goalWeightLow, u), wOut(data.profile.goalWeightHigh, u)]} goalLabel="6-month goal" />
           <ChartKey kinds={ws.map((p) => p.kind)} />
         </Card>
         <Card>

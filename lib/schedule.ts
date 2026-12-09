@@ -25,7 +25,7 @@ export function programEnd(start: IsoDate): IsoDate {
 }
 
 export function milestoneFor(start: IsoDate, date: IsoDate) {
-  const m = Math.max(1, programMonth(start, date));
+  const m = Math.min(6, Math.max(1, programMonth(start, date)));
   return { ...milestones[m - 1], startDate: addMonths(start, m - 1), endDate: addDays(addMonths(start, m), -1) };
 }
 

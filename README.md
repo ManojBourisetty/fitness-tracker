@@ -23,7 +23,8 @@ A mobile-first personal fitness & nutrition dashboard for a six-month program: d
 | **Health reports** | Upload photos or PDFs of lab reports, doctor's notes and scans (kept on the device, included in backups); attach a report to a lab result or InBody scan |
 | **Profile** | Editable profile, goals, program start, targets (with "use scan-sheet values"), set progression, theme, JSON backup/restore, reset |
 | **Offline** | Every screen and its code are cached on the device after the first visit, so the app opens and saves with no signal (e.g. in the gym). A banner shows when you're offline; videos need a connection. |
-| **Sync (optional)** | Sign in with an email link (Profile → Sync across devices) to keep data and uploaded files in sync on several devices. Off unless Supabase is configured. |
+| **Accounts** | Sign in with an email link or 6-digit code (no password). Each user's data and uploaded files are stored in their own account and appear on any device they sign in on; another person signing in on the same device sees only their own data. Signing out removes your data from that device. Needs Supabase (below); without it the app runs as a single-device app. |
+| **Goal** | Under 100 kg in six months (default range 96–99 kg). Monthly guides are an even path from the start weight to the goal; Today shows the on-track weight and the pace needed, and the weekly check-in nudges cardio/steps/portions (within its safety limits) when you fall behind. Editable in Profile. |
 | **Safety** | Triglyceride follow-up, emergency symptoms, exercise clearance, BIA caveats |
 
 ## Run locally
@@ -38,12 +39,12 @@ npm run start      # serve the build
 npm run lint
 ```
 
-No environment variables are needed. Cloud sync is optional; see below.
+No environment variables are needed for single-device mode. Accounts need Supabase; see below.
 
 ## Deploy (Vercel)
 
 1. Push this repository to GitHub.
-2. In Vercel: **Add New → Project → Import** the repository. Framework preset: Next.js (auto-detected). No env vars needed (add the two Supabase ones below to turn on sync).
+2. In Vercel: **Add New → Project → Import** the repository. Framework preset: Next.js (auto-detected). No env vars needed (add the two Supabase ones below to turn on accounts).
 3. Deploy. Every push to the production branch redeploys automatically.
 
 CLI alternative: `npx vercel` (preview) / `npx vercel --prod`.
@@ -52,7 +53,7 @@ CLI alternative: `npx vercel` (preview) / `npx vercel --prod`.
 
 Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens full-screen like an app.
 
-### Turn on cloud sync (Supabase)
+### Turn on accounts (Supabase)
 
 1. Create a Supabase project and run [`supabase/migrations/20261208000000_app_state.sql`](supabase/migrations/20261208000000_app_state.sql) in its SQL editor (or `supabase db push`). It creates the `app_state` table and a private `user-files` bucket, both locked to each user by row-level security.
 2. Auth → URL Configuration: set **Site URL** to the production URL and add it (plus `http://localhost:3000`) to **Redirect URLs**.
@@ -61,7 +62,7 @@ Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens f
 
 ## Data & privacy
 
-Data is stored in the browser on your device (`localStorage`; uploaded photos/PDFs in IndexedDB), so the app works offline. Without sign-in nothing is sent to a server, and because Safari may clear website data for sites you haven't opened in a while, **use Profile → Export backup regularly** (the backup includes your uploaded files). If sync is on and you sign in, your data and files are also stored in your own Supabase project, readable only by your account.
+With accounts on, each user's data and files are stored in Supabase, readable only by that account (row-level security), with a per-user copy on each device so the app works offline. Data saved on a device before accounts were switched on is claimed by the first account that signs in there. In single-device mode, data stays in this browser only (`localStorage`; uploaded photos/PDFs in IndexedDB), so **use Profile → Export backup regularly**.
 
 ## Nutrition data
 
@@ -75,7 +76,8 @@ components/          UI, charts, exercise illustrations (components/illustration
 lib/data/            plan content: baseline scan, exercises, program, foods, meals
 lib/store.ts         persisted app state (Zustand) — single source of user data
 lib/storageAdapter.ts  localStorage seam
-lib/sync.ts            optional Supabase sync (auth, conflict handling, files)
+lib/sync.ts            accounts + Supabase sync (auth, per-user local copies, conflicts, files)
+lib/goal.ts            goal pace and monthly guide ranges
 public/sw.js           offline service worker
 lib/schedule.ts      date → workout, sets, progression
 lib/nutrition.ts     macros, household measures, date → meals

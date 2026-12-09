@@ -16,6 +16,7 @@ import { useHydrated, useToday, useUnits } from "@/lib/hooks";
 import { wOut } from "@/lib/units";
 import { mealMacros, plannedMeals, round, sumMacros } from "@/lib/nutrition";
 import { currentWeight, startWeight } from "@/lib/progress";
+import { milestoneRange, neededPerWeek, onTrackWeight } from "@/lib/goal";
 import { estimateMinutes, milestoneFor, planWorkout, programEnd, programMonth, programWeek, templateForDate } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 
@@ -42,9 +43,13 @@ export default function TodayPage() {
   const start = startWeight(data);
   const cur = currentWeight(data);
   const lost = cur ? start - cur.value : 0;
-  const goalMid = (profile.goalWeightLow + profile.goalWeightHigh) / 2;
-  const toGoalPct = cur ? Math.max(0, Math.min(100, ((start - cur.value) / (start - goalMid)) * 100)) : 0;
+  // 100% = at or below the top of the goal range (e.g. under 100 kg).
+  const toGoalPct = cur && start > profile.goalWeightHigh ? Math.max(0, Math.min(100, ((start - cur.value) / (start - profile.goalWeightHigh)) * 100)) : 0;
   const ms = milestoneFor(profile.programStart, today);
+  const msRange = milestoneRange(profile, start, ms.month);
+  const onTrack = onTrackWeight(profile, start, today);
+  const pace = cur ? neededPerWeek(profile, cur.value, today) : null;
+  const gap = cur ? cur.value - onTrack : 0;
   const end = programEnd(profile.programStart);
   const timePct = Math.max(0, Math.min(100, (daysBetween(profile.programStart, today) / daysBetween(profile.programStart, end)) * 100));
 
@@ -157,11 +162,18 @@ export default function TodayPage() {
           <div className="mt-4 space-y-1">
             <div className="flex justify-between text-sm">
               <span className="text-muted">
-                Toward {wOut(profile.goalWeightLow, u, 0)}–{wOut(profile.goalWeightHigh, u, 0)} {u.weight}
+                Goal {wOut(profile.goalWeightLow, u, 0)}–{wOut(profile.goalWeightHigh, u, 0)} {u.weight} by {fmt(end)}
               </span>
               <span className="font-semibold tabular-nums">{Math.round(toGoalPct)}%</span>
             </div>
-            <ProgressBar value={toGoalPct} label="Progress toward the six-month weight range" />
+            <ProgressBar value={toGoalPct} label="Progress toward the six-month weight goal" />
+            {cur && pace && week >= 1 && week <= 26 && (
+              <p className="pt-1 text-sm text-muted" data-testid="goal-pace">
+                {cur.value <= profile.goalWeightHigh
+                  ? "You're in the goal range. Keep it steady."
+                  : `On-track weight today ≈ ${wOut(onTrack, u)} ${u.weight} — ${Math.abs(gap) < 1 ? "right on pace" : gap < 0 ? `${wOut(-gap, u)} ${u.weight} ahead` : `${wOut(gap, u)} ${u.weight} behind`}. Needed from here: ≈ ${wOut(pace.lbPerWeek, u)} ${u.weight}/week.`}
+              </p>
+            )}
             <div className="flex justify-between pt-2 text-sm">
               <span className="text-muted">Program time elapsed</span>
               <span className="font-semibold tabular-nums">{Math.round(timePct)}%</span>
@@ -182,7 +194,7 @@ export default function TodayPage() {
             Month {ms.month}: {ms.title}
           </p>
           <p className="text-sm text-muted">
-            {fmt(ms.startDate)} – {fmt(ms.endDate)} · flexible guide: about {wOut(ms.weightRange[0], u, 0)}–{wOut(ms.weightRange[1], u, 0)} {u.weight}
+            {fmt(ms.startDate)} – {fmt(ms.endDate)} · month-end guide: about {wOut(msRange[0], u, 0)}–{wOut(msRange[1], u, 0)} {u.weight}
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px]">
             {ms.goals.map((g) => (

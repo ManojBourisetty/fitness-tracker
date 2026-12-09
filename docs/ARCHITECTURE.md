@@ -71,14 +71,16 @@ Limits: cardio −10…+10 min, steps 0…+3,000, meals −150…+250 kcal/day. 
 
 **Offline.** `public/sw.js` (registered by `components/OfflineSupport.tsx` in production builds) caches every route, the exercise pages and their hashed JS/CSS on install. Page loads are network-first with a 3.5 s timeout and fall back to the cached copy; `/_next/static` is cache-first; RSC fetches are left to the network, and when they fail Next falls back to a full page load that the worker serves. Cross-origin requests (YouTube, Supabase) are never cached. Bump `VERSION` in the worker to force a rebuild of every client's cache.
 
-**Sync** (`lib/sync.ts`, optional, on when `NEXT_PUBLIC_SUPABASE_URL` + a publishable/anon key are set):
+**Accounts and sync** (`lib/sync.ts`, on when `NEXT_PUBLIC_SUPABASE_URL` + a publishable/anon key are set; otherwise single-device mode):
 
-- localStorage stays the working copy; the cloud holds one row per user in `app_state(user_id, data jsonb, updated_at)`, with `updated_at` set by a trigger. See `supabase/migrations/`.
-- The client remembers the `updated_at` it last synced with and whether it has unsent edits. Uploads are conditional (`update … where updated_at = <last seen>`), so a device can never overwrite changes it hasn't downloaded.
-- Changes upload 2 s after an edit; the app checks for remote changes on open, on focus, when coming back online and every minute while visible (a one-column query).
-- Both sides changed: the newest edit wins and the other copy is kept on the device (Profile → Download replaced copy). First sign-in on a device with its own logged data asks which copy to keep.
-- Uploaded photos/PDFs go to the private `user-files` bucket under `<user_id>/<file_id>` and are downloaded on other devices when referenced. Deleting a file locally does not yet delete it from the bucket.
-- Auth: email magic link (implicit flow, so the link works in any browser on the device) or the 6-digit code from the same email for the home-screen app.
+- The app shell (`components/AuthGate.tsx`) shows only a sign-in screen until a user signs in (email magic link, implicit flow, or the 6-digit code from the same email for the home-screen app).
+- Each user has their own local working copy, `localStorage["my-fitness-journey:<user id>"]` (`lib/storageAdapter.ts` scopes the key), loaded with `persist.rehydrate()` once the session is known (`skipHydration`). Switching users swaps the in-memory store with writes suspended, so copies never mix. Signing out uploads pending changes, then deletes that user's local copy and files from the device. If offline with an expired token, the last user's local copy stays usable.
+- The cloud holds one row per user in `app_state(user_id, data jsonb, updated_at)` with row-level security; `updated_at` is set by a trigger. See `supabase/migrations/`.
+- Uploads are conditional (`update … where updated_at = <last seen>`), so a device never overwrites changes it hasn't downloaded. Changes upload 2 s after an edit; the app checks for remote changes on open, on focus, when back online and every minute while visible.
+- Both sides changed: the newest edit wins and the other copy is kept on the device (Profile → Download replaced copy). Data from before accounts existed is claimed by the first account that signs in on that device; if that account already has different data, the user chooses which copy to keep.
+- Photos/PDFs go to the private `user-files` bucket under `<user_id>/<file_id>`. Deleting a file locally does not yet delete it from the bucket.
+
+**Goal** (`lib/goal.ts`): monthly guide ranges and the on-track weight are an even path from the original scan weight to the top of the goal range (default 96–99 kg, i.e. under 100 kg, about 0.7 kg/week). The weekly check-in treats being more than ~1 kg behind that path while losing under ~0.5%/week (with good workout consistency) like a plateau, and notes when the remaining pace would need more than 1%/week. Data version 2 moves saved data, backups and synced copies from the old 235–245 lb goal to the new one.
 
 ## 5. Other possible improvements
 

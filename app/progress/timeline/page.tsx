@@ -7,7 +7,8 @@ import { milestones } from "@/lib/data/program";
 import { addDays, addMonths, fmt } from "@/lib/date";
 import { useHydrated, useToday, useUnits } from "@/lib/hooks";
 import { fmtW, wOut } from "@/lib/units";
-import { weightSeries } from "@/lib/progress";
+import { startWeight, weightSeries } from "@/lib/progress";
+import { milestoneRange } from "@/lib/goal";
 import { programMonth } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 
@@ -20,6 +21,7 @@ export default function TimelinePage() {
   const start = data.profile.programStart;
   const cur = programMonth(start, today);
   const ws = weightSeries(data);
+  const startLb = startWeight(data);
 
   return (
     <div className="space-y-4">
@@ -28,7 +30,7 @@ export default function TimelinePage() {
       </Link>
       <PageHeader
         title="Six-month timeline"
-        subtitle={`${fmt(start, { month: "short", day: "numeric", year: "numeric" })} – ${fmt(addDays(addMonths(start, 6), -1), { month: "short", day: "numeric", year: "numeric" })} · flexible goal ≈ ${wOut(data.profile.goalWeightLow, u, 0)}–${wOut(data.profile.goalWeightHigh, u, 0)} ${u.weight}`}
+        subtitle={`${fmt(start, { month: "short", day: "numeric", year: "numeric" })} – ${fmt(addDays(addMonths(start, 6), -1), { month: "short", day: "numeric", year: "numeric" })} · goal ${wOut(data.profile.goalWeightLow, u, 0)}–${wOut(data.profile.goalWeightHigh, u, 0)} ${u.weight}`}
       />
       <ol className="relative space-y-3 border-l-2 border-border pl-6">
         {milestones.map((m) => {
@@ -37,6 +39,7 @@ export default function TimelinePage() {
           const state = m.month < cur ? "past" : m.month === cur ? "current" : "future";
           const inMonth = ws.filter((p) => p.date >= s && p.date <= e);
           const last = inMonth[inMonth.length - 1];
+          const range = milestoneRange(data.profile, startLb, m.month);
           const Icon = state === "past" ? CheckCircle2 : state === "current" ? CircleDot : Circle;
           return (
             <li key={m.month} className="relative">
@@ -47,7 +50,7 @@ export default function TimelinePage() {
                 </p>
                 <h2 className="text-lg font-bold">{m.title}</h2>
                 <p className="text-sm text-muted">
-                  Flexible weight guide: about {wOut(m.weightRange[0], u, 0)}–{wOut(m.weightRange[1], u, 0)} {u.weight}
+                  Month-end weight guide: about {wOut(range[0], u, 0)}–{wOut(range[1], u, 0)} {u.weight}
                   {last && ` · your latest this month: ${fmtW(last.value, u)}`}
                 </p>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px]">
