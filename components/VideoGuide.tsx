@@ -21,7 +21,7 @@ export function VideoGuide({ exercise }: { exercise: Exercise }) {
 
   const video = override
     ? { id: override, title: "Your chosen video" }
-    : which === "alt" && exercise.video.alt
+    : which === "alt" && exercise.video?.alt
       ? exercise.video.alt
       : exercise.video;
 
@@ -40,6 +40,18 @@ export function VideoGuide({ exercise }: { exercise: Exercise }) {
 
   return (
     <div className="space-y-2">
+      {!video ? (
+        <a
+          href={youtubeSearchUrl(exercise.youtubeSearch)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-2 p-4 text-center text-sm font-semibold text-primary"
+        >
+          <Search className="h-8 w-8" aria-hidden />
+          Find a video for {exercise.name} on YouTube
+          <span className="text-xs font-normal text-muted">Then use &ldquo;Use my own video&rdquo; below to keep it here.</span>
+        </a>
+      ) : (
       <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
         {playing ? (
           <iframe
@@ -59,12 +71,13 @@ export function VideoGuide({ exercise }: { exercise: Exercise }) {
           </button>
         )}
       </div>
+      )}
       <p className="text-xs text-faint">
         External YouTube video picked by title for this exercise (not produced or reviewed by this app). If it doesn&apos;t match your gym&apos;s machine, try the
         other video, search YouTube, or paste your own link.
       </p>
       <div className="flex flex-wrap gap-2">
-        {!override && exercise.video.alt && (
+        {!override && exercise.video?.alt && (
           <Button
             size="sm"
             variant="secondary"

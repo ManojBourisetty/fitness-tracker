@@ -1,3 +1,4 @@
+import { homeExercises } from "@/lib/data/exercisesHome";
 export type ExerciseKind = "strength" | "core" | "cardio";
 
 export type Exercise = {
@@ -23,7 +24,8 @@ export type Exercise = {
   /** Logging style: weight+reps, reps only (bodyweight), or minutes. */
   log: "weight-reps" | "reps" | "minutes";
   weightLabel?: string;
-  video: { id: string; title: string; alt?: { id: string; title: string } };
+  /** Built-in video (gym exercises). Others link a YouTube search instead. */
+  video?: { id: string; title: string; alt?: { id: string; title: string } };
   youtubeSearch: string;
 };
 
@@ -477,7 +479,9 @@ export const exercises: Exercise[] = [
   },
 ];
 
-export const exerciseById: Record<string, Exercise> = Object.fromEntries(exercises.map((e) => [e.id, e]));
+/** Every exercise, gym and home/bodyweight. */
+export const allExercises: Exercise[] = [...exercises, ...homeExercises];
+export const exerciseById: Record<string, Exercise> = Object.fromEntries(allExercises.map((e) => [e.id, e]));
 
 export function youtubeSearchUrl(q: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;

@@ -17,9 +17,10 @@
 import { activeAdjustment } from "@/lib/adjustment";
 import { addDays, daysBetween, fmt } from "@/lib/date";
 import { fmtL, fmtLDelta, fmtW, fmtWDelta, unitsOf } from "@/lib/units";
-import { mealMacros, plannedMeals } from "@/lib/nutrition";
+import { mealContext, mealMacros, plannedMeals } from "@/lib/nutrition";
 import { startWeight, weekSummary, weightSeries } from "@/lib/progress";
 import { neededPerWeek, onTrackWeight } from "@/lib/goal";
+import { minCalories } from "@/lib/plan";
 import type { AppData } from "@/lib/store";
 import type { InBodyScan, IsoDate, PlanAdjustment, StrengthMode } from "@/lib/types";
 
@@ -140,9 +141,14 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
 
   // Pace toward the six-month goal (top of the goal range, e.g. under 100 kg).
   const prof = data.profile;
+  const goal = prof.prefs?.goal ?? "lose";
   let behindPace = false;
   let pacePct = 0;
-  if (w0 != null && prof.goalWeightHigh > 0) {
+  if (goal === "maintain" && w0 != null && prof.goalWeightHigh > 0) {
+    const inRange = w0 >= prof.goalWeightLow - 2 && w0 <= prof.goalWeightHigh + 2;
+    metrics.push({ label: "Goal range", value: inRange ? "In range" : w0 > prof.goalWeightHigh ? "Above range" : "Below range", detail: `${fmtW(prof.goalWeightLow, u, 0)}–${fmtW(prof.goalWeightHigh, u, 0)}`, tone: inRange ? "good" : "warn" });
+  }
+  if (goal === "lose" && w0 != null && prof.goalWeightHigh > 0) {
     const onTrack = onTrackWeight(prof, startWeight(data), weekEnd);
     const gap = w0 - onTrack;
     const need = neededPerWeek(prof, w0, weekEnd);
@@ -205,7 +211,8 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
     if (labPrev && lab.triglycerides! < labPrev.triglycerides!) notes.push("Triglycerides are lower than the previous test — keep the low-added-sugar, no-alcohol approach.");
   }
 
-  const plannedKcal = days.length ? avg(days.map((d) => plannedMeals(d, data.mealOverrides, current.calorieDelta).reduce((a, m) => a + mealMacros(m.items).kcal, 0))) : 0;
+  const kcalFloor = data.profile.prefs ? minCalories(data.profile.sex) : LIMITS.kcalFloor;
+  const plannedKcal = days.length ? avg(days.map((d) => plannedMeals(d, data.mealOverrides, current.calorieDelta, mealContext(data)).reduce((a, m) => a + mealMacros(m.items).kcal, 0))) : 0;
 
   const enoughData = days.length >= 3;
   if (!enoughData) {
@@ -272,6 +279,7 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
       p.calorieDelta = next;
     }
   } else if (
+    goal === "lose" &&
     s.workoutPct >= 75 &&
     !recoveryFlag &&
     ((twoWeek != null && Math.abs(twoWeek) <= 0.6) || (behindPace && twoWeek != null && twoWeek > -(w0 ?? 0) * 0.005 * 2))
@@ -286,15 +294,20 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
     } else if (p.stepGoalDelta < LIMITS.stepsMax) {
       p.stepGoalDelta += 1000;
       changes.push(`${why} — step goal +1,000/day.`);
-    } else if (p.calorieDelta > LIMITS.kcalMin && plannedKcal - 100 >= LIMITS.kcalFloor && (hunger == null || hunger < 4)) {
+    } else if (p.calorieDelta > LIMITS.kcalMin && plannedKcal - 100 >= kcalFloor && (hunger == null || hunger < 4)) {
       p.calorieDelta = Math.max(LIMITS.kcalMin, p.calorieDelta - 100);
       changes.push(`${why}, with cardio and steps already increased — meals −100 kcal/day (slightly smaller grain portions).`);
     } else {
       notes.push(`${why}, but the plan is already at its safety limits. Discuss next steps with your doctor or dietitian, or give the goal more time.`);
     }
-  } else if (weekly != null && weekly >= 1 && s.workoutPct >= 75) {
+  } else if (goal === "gain" && twoWeek != null && twoWeek <= 0 && s.workoutPct >= 75 && p.calorieDelta < LIMITS.kcalMax) {
+    p.calorieDelta = clamp(p.calorieDelta + 150, LIMITS.kcalMin, LIMITS.kcalMax);
+    changes.push(`No weight gain in 2 weeks (${fmtWDelta(twoWeek, u)}) with good training consistency — meals +150 kcal/day.`);
+  } else if (goal === "maintain" && w0 != null && prof.goalWeightHigh > 0 && w0 > prof.goalWeightHigh + 2) {
+    notes.push("Weight has drifted above your maintenance range — check portions and oil measurements; re-run plan setup if your goal has changed.");
+  } else if (goal === "lose" && weekly != null && weekly >= 1 && s.workoutPct >= 75) {
     notes.push(`Average weight is up ${fmtW(weekly, u)}. One week is often water/salt — check portions and oil measurements; no plan change yet.`);
-  } else if (weekly != null && weekly < 0) {
+  } else if (goal === "lose" && weekly != null && weekly < 0) {
     notes.push(`Average weight down ${fmtW(Math.abs(weekly), u)} vs last week — on track.`);
   } else if (w0 == null) {
     notes.push("No weigh-ins this week — log at least 2–3 so the check-in can track your trend.");
@@ -314,7 +327,7 @@ export function analyzeWeek(data: AppData, weekStart: IsoDate, today: IsoDate): 
 
   // Safety floor for meals.
   const baseKcal = plannedKcal - current.calorieDelta;
-  if (baseKcal + p.calorieDelta < LIMITS.kcalFloor) p.calorieDelta = Math.min(0, Math.round(LIMITS.kcalFloor - baseKcal));
+  if (baseKcal + p.calorieDelta < kcalFloor) p.calorieDelta = Math.min(0, Math.round(kcalFloor - baseKcal));
   p.cardioDeltaMin = clamp(p.cardioDeltaMin, LIMITS.cardioMin, tgCap ? Math.min(5, LIMITS.cardioMax) : LIMITS.cardioMax);
   p.stepGoalDelta = clamp(p.stepGoalDelta, 0, LIMITS.stepsMax);
 

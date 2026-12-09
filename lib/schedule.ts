@@ -1,8 +1,9 @@
 import { exerciseById, type Exercise } from "@/lib/data/exercises";
-import { milestones, templates, weeklySchedule, type WorkoutTemplate } from "@/lib/data/program";
+import { milestones, templates, type WorkoutTemplate } from "@/lib/data/program";
+import { personalizeTemplate, scheduleFor, type PersonalItem } from "@/lib/personalizeWorkout";
 import { addDays, addMonths, daysBetween, weekday } from "@/lib/date";
 import { fmtLoad, roundLoad, unitsOf } from "@/lib/units";
-import type { ExerciseLog, IsoDate, PlanAdjustment, ScheduleOverride, Settings, StrengthMode, WorkoutLog } from "@/lib/types";
+import type { ExerciseLog, IsoDate, PlanAdjustment, PlanPrefs, ScheduleOverride, Settings, StrengthMode, WorkoutLog } from "@/lib/types";
 
 export const PROGRAM_WEEKS = 26;
 
@@ -29,10 +30,10 @@ export function milestoneFor(start: IsoDate, date: IsoDate) {
   return { ...milestones[m - 1], startDate: addMonths(start, m - 1), endDate: addDays(addMonths(start, m), -1) };
 }
 
-export function templateForDate(date: IsoDate, overrides: Record<IsoDate, ScheduleOverride>): { template: WorkoutTemplate; override?: ScheduleOverride } {
+export function templateForDate(date: IsoDate, overrides: Record<IsoDate, ScheduleOverride>, prefs?: PlanPrefs): { template: WorkoutTemplate; override?: ScheduleOverride } {
   const o = overrides[date];
-  if (o && templates[o.templateId]) return { template: templates[o.templateId], override: o };
-  return { template: templates[weeklySchedule[weekday(date)]] };
+  if (o && templates[o.templateId]) return { template: personalizeTemplate(templates[o.templateId], prefs), override: o };
+  return { template: personalizeTemplate(templates[scheduleFor(prefs)[weekday(date)]], prefs) };
 }
 
 export type PlannedExercise = {
@@ -46,6 +47,8 @@ export type PlannedExercise = {
   suggestedWeight?: number;
   /** Set when this week's plan adjustment changed this exercise. */
   adjustNote?: string;
+  /** From your setup, e.g. a joint-friendly tip. */
+  note?: string;
 };
 
 /** Most recent completed logs for an exercise before `date`, newest first. */
@@ -58,7 +61,9 @@ export function historyFor(exerciseId: string, logs: Record<IsoDate, WorkoutLog>
 
 function strengthSets(week: number, settings: Settings, hist: { log: ExerciseLog }[], mode: StrengthMode): number {
   if (mode !== "progress") return 2;
-  if (settings.setProgression === "hold-two" || week < 5) return 2;
+  if (settings.setProgression === "hold-two") return 2;
+  if (settings.setProgression === "three") return hist[0]?.log.difficulty === "hard" ? 2 : 3;
+  if (week < 5) return 2;
   // From week 5: move to 3 sets only if the last two sessions weren't rated "hard".
   const recent = hist.slice(0, 2);
   if (recent.length < 2 || recent.some((h) => h.log.difficulty === "hard")) return 2;
@@ -118,7 +123,7 @@ export function planWorkout(
     const sug = weightSuggestion(ex, hist, settings, item.sets ? "progress" : mode);
     if (!item.sets && mode !== "progress") adjustNote = mode === "deload" ? "Lighter week from your weekly check-in" : "Hold week from your weekly check-in";
     const estimatedSec = minutes ? minutes * 60 : sets * ex.workSec + Math.max(0, sets - 1) * ex.restSec + 60;
-    return { exercise: ex, sets, prescription, minutes, restSec: ex.restSec, estimatedSec, suggestion: sug.text, suggestedWeight: sug.weight, adjustNote };
+    return { exercise: ex, sets, prescription, minutes, restSec: ex.restSec, estimatedSec, suggestion: sug.text, suggestedWeight: sug.weight, adjustNote, note: (item as PersonalItem).note };
   });
 }
 

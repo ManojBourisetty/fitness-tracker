@@ -7,6 +7,9 @@ import { Apple, Dumbbell, House, LineChart, UserRound } from "lucide-react";
 import { OfflineSupport } from "@/components/OfflineSupport";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AuthGate } from "@/components/AuthGate";
+import { SetupWizard } from "@/components/SetupWizard";
+import { useHydrated } from "@/lib/hooks";
+import { useStore } from "@/lib/store";
 import { isActiveStatus, startSync, syncConfigured, useSync } from "@/lib/sync";
 
 const NAV = [
@@ -37,12 +40,32 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   const status = useSync((s) => s.status);
+  const hydrated = useHydrated();
+  const onboarded = useStore((s) => s.profile.onboarded);
+  // New accounts answer the setup questions first. Wait until the account's
+  // saved data has arrived so a returning user on a new device never sees it.
+  const ready = !syncConfigured || status === "synced" || status === "offline" || status === "error";
+  // Once shown, the wizard stays up through background syncs until it's finished.
+  const [setupOpen, setSetupOpen] = useState(false);
+  const wantSetup = hydrated && onboarded === false && isActiveStatus(status);
+  if (wantSetup && ready && !setupOpen) setSetupOpen(true);
+  if (!wantSetup && setupOpen) setSetupOpen(false);
+  const needsSetup = wantSetup && (ready || setupOpen);
   if (syncConfigured && !isActiveStatus(status)) {
     // Signed out (or still checking): only the sign-in screen, no app or data.
     return (
       <>
         <OfflineSupport />
         <AuthGate>{null}</AuthGate>
+      </>
+    );
+  }
+
+  if (needsSetup) {
+    return (
+      <>
+        <OfflineSupport />
+        <SetupWizard mode="new" />
       </>
     );
   }

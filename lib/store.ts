@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   BASELINE_TRIGLYCERIDES,
   DEFAULT_PROFILE,
+  LEGACY_PROFILE,
   DEFAULT_SETTINGS,
   DEFAULT_TARGETS,
   MAIN_GOAL,
@@ -36,8 +37,11 @@ import type {
 /**
  * 2: six-month goal changed to under 100 kg (96–99 kg). Data saved by version 1
  * gets the new goal when it loads (also backups and synced copies).
+ * 3: new accounts start blank and go through the setup wizard. Data saved
+ * before that belongs to the original user: it keeps their profile, InBody
+ * scan and lab baseline and is marked as already set up.
  */
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 export const STORE_NAME = "my-fitness-journey";
 
 export type AppData = {
@@ -67,9 +71,9 @@ export function initialData(): AppData {
     profile: DEFAULT_PROFILE,
     targets: DEFAULT_TARGETS,
     settings: DEFAULT_SETTINGS,
-    scans: [structuredClone(ORIGINAL_SCAN)],
+    scans: [],
     measurements: [],
-    labs: [BASELINE_TRIGLYCERIDES],
+    labs: [],
     workoutLogs: {},
     scheduleOverrides: {},
     habits: {},
@@ -243,7 +247,8 @@ export const useStore = create<Store>()(
       migrate: (persisted) => persisted as Store,
       storage: createJSONStorage(() => storageAdapter),
       // Deep-merge nested objects so settings added in later versions get defaults.
-      merge: (persisted, current) => ({ ...current, ...withDefaults((persisted ?? {}) as Partial<AppData>) }),
+      // Nothing saved yet → a brand-new user (not pre-versioning legacy data).
+      merge: (persisted, current) => (persisted ? { ...current, ...withDefaults(persisted as Partial<AppData>) } : { ...current, ...initialData() }),
       partialize: (s) => {
         // Persist data only (no functions).
         const data: Partial<AppData> = {};
@@ -258,15 +263,19 @@ export const useStore = create<Store>()(
 /** Fill in any fields missing from older saved data or backups. */
 export function withDefaults(d: Partial<AppData>): AppData {
   const base = initialData();
-  const profile = { ...base.profile, ...d.profile };
-  if ((d.version ?? 1) < 2) {
+  const version = d.version ?? 1;
+  const legacy = version < 3;
+  const profile = { ...(legacy ? LEGACY_PROFILE : base.profile), ...d.profile };
+  if (version < 2) {
     // v2: new six-month goal (under 100 kg).
-    profile.goalWeightLow = base.profile.goalWeightLow;
-    profile.goalWeightHigh = base.profile.goalWeightHigh;
+    profile.goalWeightLow = LEGACY_PROFILE.goalWeightLow;
+    profile.goalWeightHigh = LEGACY_PROFILE.goalWeightHigh;
     if (!profile.mainGoal || profile.mainGoal === OLD_MAIN_GOAL) profile.mainGoal = MAIN_GOAL;
   }
+  if (legacy) profile.onboarded = true;
   return {
     ...base,
+    ...(legacy ? { scans: [structuredClone(ORIGINAL_SCAN)], labs: [BASELINE_TRIGLYCERIDES] } : {}),
     ...d,
     profile,
     targets: { ...base.targets, ...d.targets },

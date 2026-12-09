@@ -54,7 +54,7 @@ export default function CalendarPage() {
           {days.map((d) => {
             const inMonth = d >= monthStart && d < nextMonth;
             const inProgram = d >= start && d < end;
-            const { template, override } = templateForDate(d, data.scheduleOverrides);
+            const { template, override } = templateForDate(d, data.scheduleOverrides, data.profile.prefs);
             const log = data.workoutLogs[d];
             const status = log?.status;
             const isToday = d === today;

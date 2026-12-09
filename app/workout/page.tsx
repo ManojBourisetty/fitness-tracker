@@ -43,7 +43,7 @@ function Workout() {
   const date = qd && isValidIso(qd) ? qd : today;
   const go = (d: string) => router.replace(d === today ? "/workout" : `/workout?date=${d}`, { scroll: false });
 
-  const { template, override } = templateForDate(date, data.scheduleOverrides);
+  const { template, override } = templateForDate(date, data.scheduleOverrides, data.profile.prefs);
   const plan = planWorkout(date, data.profile.programStart, template, data.settings, data.workoutLogs, activeAdjustment(data.planAdjustments, date));
   const log = data.workoutLogs[date];
   const isFuture = date > today;
@@ -281,7 +281,7 @@ function Workout() {
 function Reschedule({ date, templateId, onDone }: { date: string; templateId: string; onDone: () => void }) {
   const data = useStore();
   const [to, setTo] = useState(addDays(date, 1));
-  const target = templateForDate(to, data.scheduleOverrides).template;
+  const target = templateForDate(to, data.scheduleOverrides, data.profile.prefs).template;
   const valid = isValidIso(to) && to !== date;
   return (
     <div className="mt-3 space-y-2 rounded-xl border border-border p-3">
@@ -372,6 +372,7 @@ function ExerciseBlock({
               </Badge>
             ))}
           </div>
+          {p.note && <p className="mt-1.5 text-sm text-warn">{p.note}</p>}
         </div>
       </div>
 

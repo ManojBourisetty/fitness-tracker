@@ -36,6 +36,22 @@ const m = (id: string, name: string, items: [string, number][], prep: string[], 
   substitutions,
 });
 
+/** Extra breakfasts that personalized plans rotate with the oats. */
+export const EGG_BREAKFAST: Meal = m(
+  "egg-bhurji-roti",
+  "Masala egg bhurji with roti",
+  [["egg", 100], ["veg", 100], ["roti", 40], ["oil", 4]],
+  ["Whisk 2 eggs with a pinch of turmeric, chili and salt.", "Soften chopped onion, tomato and peppers in 1 tsp oil, add the eggs and stir until just set.", "Serve with 1 roti."],
+  ["Tofu scramble for eggs", "Jowar roti for wheat roti"]
+);
+export const CHILLA_BREAKFAST: Meal = m(
+  "moong-chilla",
+  "Moong dal chilla with curd",
+  [["moong-dal", 50], ["veg", 75], ["curd", 100], ["oil", 4]],
+  ["Soak ¼ cup moong dal 4+ hours (or overnight), blend with ginger, chili, salt and a little water into a pourable batter.", "Stir in chopped onion, tomato and coriander; spread thin on a hot pan brushed with 1 tsp oil.", "Cook 2 min per side; serve with curd."],
+  ["Plant yogurt for curd"]
+);
+
 export const meals: Record<string, Meal> = {
   "chicken-curry-rice": m(
     "chicken-curry-rice",

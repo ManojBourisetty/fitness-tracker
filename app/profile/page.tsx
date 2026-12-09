@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, HeartPulse, ShieldAlert, Upload } from "lucide-react";
+import { ClipboardList, Download, HeartPulse, ShieldAlert, Upload } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button, Card, CardTitle, Field, Input, Loading, Notice, PageHeader, RowLink } from "@/components/ui";
 import { SCAN_SHEET_TARGETS } from "@/lib/data/baseline";
@@ -52,7 +52,7 @@ export default function ProfilePage() {
   if (!hydrated) return <Loading />;
   const { profile: p, targets: t, settings: s } = data;
   const orig = originalScan(data);
-  const ov = orig.values;
+  const ov = orig?.values;
 
   const exportJson = async () => {
     const d = exportData();
@@ -108,12 +108,14 @@ export default function ProfilePage() {
       </Card>
 
       <Card className="divide-y divide-border p-2 md:p-2">
-        <RowLink href="/profile/safety" icon={ShieldAlert} title="Medical safety" subtitle="Triglycerides, warning signs, exercise clearance" />
-        <RowLink href="/progress/inbody" icon={HeartPulse} title="Original InBody scan" subtitle={`${fmt(orig.date, { month: "short", day: "numeric", year: "numeric" })} · verify unclear values`} />
+        <RowLink href="/profile/plan" icon={ClipboardList} title="Update my plan" subtitle={p.prefs ? "Goal, food, training and health answers" : "Personalize calories, meals and workouts"} />
+        <RowLink href="/profile/safety" icon={ShieldAlert} title="Medical safety" subtitle="Warning signs, exercise clearance, lab results" />
+        <RowLink href="/progress/inbody" icon={HeartPulse} title="InBody scans" subtitle={orig ? `First scan ${fmt(orig.date, { month: "short", day: "numeric", year: "numeric" })}` : "Add a body-composition scan"} />
       </Card>
 
+      {ov && (
       <Card>
-        <CardTitle>Starting measurements (from your original InBody scan)</CardTitle>
+        <CardTitle>Starting measurements (from your first InBody scan)</CardTitle>
         <div className="grid grid-cols-2 gap-2 text-[15px] md:grid-cols-4">
           {[
             ["Weight", fmtW(ov.weight?.value, u)],
@@ -133,6 +135,7 @@ export default function ProfilePage() {
         </div>
         <p className="mt-2 text-xs text-faint">Baseline values are kept separate from future measurements. Correct them on the InBody History page.</p>
       </Card>
+      )}
 
       <Card>
         <CardTitle>About you</CardTitle>

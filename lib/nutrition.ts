@@ -1,5 +1,6 @@
 import { foodById } from "@/lib/data/foods";
-import { BREAKFAST, mealRotation, meals, type Meal } from "@/lib/data/meals";
+import { mealRotation, meals, type Meal } from "@/lib/data/meals";
+import { breakfastFor, clampFactor, personalizeMeal, scaleItems, type MealContext } from "@/lib/personalizeMeals";
 import type { IsoDate, MealItem, MealSlot } from "@/lib/types";
 import { weekday } from "@/lib/date";
 
@@ -55,6 +56,11 @@ export function household(foodId: string, grams: number): string {
   return `≈ ${label} ${f.unit.name}`;
 }
 
+/** Personalization inputs for plannedMeals (none for plans made before the setup wizard). */
+export function mealContext(data: { profile: { prefs?: MealContext["prefs"] }; targets: { calories: number } }): MealContext | undefined {
+  return data.profile.prefs ? { prefs: data.profile.prefs, calories: data.targets.calories } : undefined;
+}
+
 export type PlannedMeal = { slot: MealSlot; meal: Meal; items: MealItem[]; customized: boolean; adjustedKcal?: number };
 
 const GRAINS = ["rice", "brown-rice", "quinoa", "roti"];
@@ -74,19 +80,33 @@ function adjustGrains(items: MealItem[], kcal: number): { items: MealItem[]; app
  * Meals for a date. `kcalDelta` comes from the active weekly plan adjustment and
  * is split across lunch and dinner grain portions (customized meals are left alone).
  */
-export function plannedMeals(date: IsoDate, overrides: Record<string, MealItem[]>, kcalDelta = 0): PlannedMeal[] {
-  const r = mealRotation[weekday(date)];
-  const ids: [MealSlot, Meal][] = [
-    ["breakfast", BREAKFAST],
+export function plannedMeals(date: IsoDate, overrides: Record<string, MealItem[]>, kcalDelta = 0, ctx?: MealContext): PlannedMeal[] {
+  const day = weekday(date);
+  const r = mealRotation[day];
+  let ids: [MealSlot, Meal][] = [
+    ["breakfast", breakfastFor(day, ctx?.prefs)],
     ["lunch", meals[r.lunch]],
     ["snack1", meals[r.snack1]],
     ["dinner", meals[r.dinner]],
     ["snack2", meals[r.snack2]],
   ];
+  if (ctx) {
+    if (!ctx.prefs.snacks) ids = ids.filter(([slot]) => slot !== "snack1" && slot !== "snack2");
+    ids = ids.map(([slot, meal]) => [slot, personalizeMeal(meal, ctx.prefs)]);
+  }
   const out: PlannedMeal[] = ids.map(([slot, meal]) => {
     const o = overrides[meal.id];
     return { slot, meal, items: o ?? meal.items, customized: Boolean(o) };
   });
+  if (ctx && ctx.calories > 0) {
+    // Scale the non-customized meals so the day matches the calorie target.
+    const fixed = out.filter((m) => m.customized).reduce((a, m) => a + mealMacros(m.items).kcal, 0);
+    const flexible = out.filter((m) => !m.customized).reduce((a, m) => a + mealMacros(m.items).kcal, 0);
+    if (flexible > 0) {
+      const f = clampFactor((ctx.calories - fixed) / flexible);
+      for (const m of out) if (!m.customized) m.items = scaleItems(m.items, f);
+    }
+  }
   if (kcalDelta) {
     const targets = out.filter((m) => (m.slot === "lunch" || m.slot === "dinner") && !m.customized && m.items.some((it) => GRAINS.includes(it.foodId)));
     let remaining = kcalDelta;

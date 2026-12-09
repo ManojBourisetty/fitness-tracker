@@ -82,6 +82,10 @@ Limits: cardio −10…+10 min, steps 0…+3,000, meals −150…+250 kcal/day. 
 
 **Goal** (`lib/goal.ts`): monthly guide ranges and the on-track weight are an even path from the original scan weight to the top of the goal range (default 96–99 kg, i.e. under 100 kg, about 0.7 kg/week). The weekly check-in treats being more than ~1 kg behind that path while losing under ~0.5%/week (with good workout consistency) like a plateau, and notes when the remaining pace would need more than 1%/week. Data version 2 moves saved data, backups and synced copies from the old 235–245 lb goal to the new one.
 
+**Plan setup** (`components/SetupWizard.tsx`, `lib/plan.ts`, `lib/personalizeMeals.ts`, `lib/personalizeWorkout.ts`): a new account (data version 3, `profile.onboarded === false`) sees the wizard once its cloud copy has been checked, so a returning user on a new device never does. Answers are stored in `profile.prefs`; `applyPlan` writes the profile, targets, water/step goals and set progression, and the start weigh-in. Meals and workouts are personalized at render time from `prefs`, so changing an answer (Profile → Update my plan) re-plans every future day without touching logged history. Data saved before the wizard existed (versions 1–2) keeps the original plan and is marked as onboarded.
+
+Compared with common fitness apps, gaps closed here: sex/age/height-based calorie and macro targets, goal type and pace, diet type and allergies, meal count, equipment/location, schedule and session length, experience level, joint limitations and a pre-exercise health screen. Still not covered: food logging by barcode/search, wearable sync, and per-meal recipe choice.
+
 ## 5. Other possible improvements
 
 - Apple Health steps/weight via an iOS shortcut or the Health Auto Export app posting to an API route (web apps cannot read HealthKit directly).

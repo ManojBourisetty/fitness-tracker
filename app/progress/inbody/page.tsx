@@ -40,14 +40,16 @@ export default function InBodyPage() {
 
   const orig = originalScan(useStore.getState());
   const latest = latestScan(useStore.getState());
-  const unverified = Object.entries(orig.values).filter(([, v]) => !v.verified).length;
+  const unverified = orig ? Object.entries(orig.values).filter(([, v]) => !v.verified).length : 0;
+  // No scans yet: start on "Add a scan".
+  const shownView = !orig && view === "compare" ? "add" : view;
 
   return (
     <div className="space-y-4">
       <Link href="/progress" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
         <ChevronLeft className="h-4 w-4" aria-hidden /> Progress
       </Link>
-      <PageHeader title="InBody history" subtitle={`${scans.length} scan${scans.length === 1 ? "" : "s"} · original scan ${fmt(orig.date, { month: "short", day: "numeric", year: "numeric" })}`} />
+      <PageHeader title="InBody history" subtitle={orig ? `${scans.length} scan${scans.length === 1 ? "" : "s"} · first scan ${fmt(orig.date, { month: "short", day: "numeric", year: "numeric" })}` : "No body-composition scans yet. Add one (InBody or similar) to track muscle and fat, not just weight."} />
 
       <Notice>
         InBody body-fat, muscle, water and visceral-fat numbers are <strong>bioelectrical-impedance estimates</strong>. They shift with hydration, meals, exercise and time of day.
@@ -56,16 +58,16 @@ export default function InBodyPage() {
 
       <Segmented
         label="InBody view"
-        value={view}
+        value={shownView}
         onChange={setView}
         options={[
-          { value: "compare", label: "Original vs current" },
+          { value: "compare", label: "First vs current" },
           { value: "history", label: "All scans" },
           { value: "add", label: "Add a scan" },
         ]}
       />
 
-      {view === "compare" && (
+      {shownView === "compare" && orig && latest && (
         <>
           <Compare orig={orig} latest={latest} />
           {unverified > 0 && (
@@ -77,7 +79,7 @@ export default function InBodyPage() {
           <ScanDetail scan={orig} />
         </>
       )}
-      {saved && view === "history" && (
+      {saved && shownView === "history" && (
         <Notice tone="success" title="Scan saved">
           Your new numbers now feed the charts and the{" "}
           <Link href="/progress/review" className="font-semibold text-primary">
@@ -86,8 +88,8 @@ export default function InBodyPage() {
           , which uses them to adjust next week&apos;s workouts and meals.
         </Notice>
       )}
-      {view === "history" && <History />}
-      {view === "add" && (
+      {shownView === "history" && <History />}
+      {shownView === "add" && (
         <AddScan
           today={today}
           onDone={() => {

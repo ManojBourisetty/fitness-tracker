@@ -126,8 +126,9 @@ export function hasLoggedData(d: AppData) {
     Object.keys(d.habits).length > 0 ||
     Object.keys(d.mealsEaten).length > 0 ||
     d.measurements.length > 0 ||
-    d.scans.length > 1 ||
-    d.labs.length > 1 ||
+    d.scans.some((s) => !s.isOriginal) ||
+    d.labs.some((l) => !l.isBaseline) ||
+    Boolean(d.profile.prefs) ||
     d.reports.length > 0 ||
     d.planAdjustments.length > 0
   );

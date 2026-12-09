@@ -2,7 +2,7 @@ import { activeAdjustment, effectiveStepGoal } from "@/lib/adjustment";
 import { FIELD_BY_KEY } from "@/lib/data/baseline";
 import { fmtWDelta, unitsOf } from "@/lib/units";
 import { addDays, daysBetween, startOfWeek, weekDates } from "@/lib/date";
-import { mealMacros, plannedMeals } from "@/lib/nutrition";
+import { mealContext, mealMacros, plannedMeals } from "@/lib/nutrition";
 import { templateForDate } from "@/lib/schedule";
 import type { AppData } from "@/lib/store";
 import type { HabitKey, InBodyScan, IsoDate } from "@/lib/types";
@@ -22,7 +22,7 @@ export const HABITS: { key: HabitKey; label: string; hint: string }[] = [
 
 /** Habits that don't apply on a given day (so they don't count against you). */
 function applicable(data: AppData, date: IsoDate): HabitKey[] {
-  const { template } = templateForDate(date, data.scheduleOverrides);
+  const { template } = templateForDate(date, data.scheduleOverrides, data.profile.prefs);
   return HABITS.map((h) => h.key).filter((k) => {
     if (k === "workout") return template.kind === "strength";
     if (k === "cardio") return template.kind === "cardio" || template.kind === "recovery";
@@ -36,7 +36,7 @@ export function autoChecks(data: AppData, date: IsoDate): Partial<Record<HabitKe
   const h = data.habits[date];
   const log = data.workoutLogs[date];
   const eaten = data.mealsEaten[date] ?? {};
-  const { template } = templateForDate(date, data.scheduleOverrides);
+  const { template } = templateForDate(date, data.scheduleOverrides, data.profile.prefs);
   const m = data.measurements.filter((x) => x.date === date);
   return {
     workout: template.kind === "strength" && log?.status === "completed",
@@ -63,7 +63,7 @@ export function weekSummary(data: AppData, anyDateInWeek: IsoDate, today: IsoDat
   const days = weekDates(startOfWeek(anyDateInWeek)).filter((d) => d <= today && d >= data.profile.programStart);
   const pcts = days.map((d) => habitState(data, d).pct);
   const planned = days.filter((d) => {
-    const k = templateForDate(d, data.scheduleOverrides).template.kind;
+    const k = templateForDate(d, data.scheduleOverrides, data.profile.prefs).template.kind;
     return (k === "strength" || k === "cardio") && data.workoutLogs[d]?.status !== "rescheduled";
   });
   const completed = planned.filter((d) => data.workoutLogs[d]?.status === "completed").length;
@@ -120,11 +120,12 @@ export function trigSeries(data: AppData): Point[] {
     .map((l) => ({ date: l.date, value: l.triglycerides!, kind: "lab" as const, label: l.datePrecision === "month" ? "Lab (month only)" : l.fasting ? "Lab, fasting" : "Lab" }));
 }
 
-export function originalScan(data: AppData): InBodyScan {
-  return data.scans.find((s) => s.isOriginal) ?? data.scans[0];
+/** The baseline InBody scan, if any (new accounts may never add one). */
+export function originalScan(data: AppData): InBodyScan | undefined {
+  return data.scans.find((s) => s.isOriginal) ?? [...data.scans].sort((a, b) => a.date.localeCompare(b.date))[0];
 }
 
-export function latestScan(data: AppData): InBodyScan {
+export function latestScan(data: AppData): InBodyScan | undefined {
   return [...data.scans].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0];
 }
 
@@ -133,8 +134,17 @@ export function currentWeight(data: AppData): { value: number; date: IsoDate; ki
   return s.length ? s[s.length - 1] : null;
 }
 
+/** Weight at the start of the program: from setup, else the baseline scan, else the first weigh-in. */
 export function startWeight(data: AppData): number {
-  return originalScan(data).values.weight?.value ?? 0;
+  return data.profile.prefs?.startWeightLb ?? originalScan(data)?.values.weight?.value ?? weightSeries(data)[0]?.value ?? 0;
+}
+
+/** Where the start weight came from, for labels. */
+export function startWeightSource(data: AppData): { label: string; date?: IsoDate } {
+  if (data.profile.prefs) return { label: "at setup", date: data.profile.prefs.completedAt.slice(0, 10) };
+  const s = originalScan(data);
+  if (s) return { label: "scan", date: s.date };
+  return { label: "first weigh-in", date: weightSeries(data)[0]?.date };
 }
 
 /** Top-set weight per completed session of an exercise. */
@@ -183,7 +193,7 @@ export function weeklyReview(data: AppData, weekStart: IsoDate, today: IsoDate):
   const energy = avgOf("energy");
   const hunger = avgOf("hunger");
   const stepsXs = habits.map((h) => h!.steps).filter((x): x is number => typeof x === "number");
-  const plannedKcal = s.days.length ? Math.round(avg(s.days.map((d) => plannedMeals(d, data.mealOverrides, activeAdjustment(data.planAdjustments, d)?.calorieDelta ?? 0).reduce((a, p) => a + mealMacros(p.items).kcal, 0)))) : 0;
+  const plannedKcal = s.days.length ? Math.round(avg(s.days.map((d) => plannedMeals(d, data.mealOverrides, activeAdjustment(data.planAdjustments, d)?.calorieDelta ?? 0, mealContext(data)).reduce((a, p) => a + mealMacros(p.items).kcal, 0)))) : 0;
 
   const stats = [
     { label: "Workouts", value: `${s.completed} of ${s.planned} planned` },

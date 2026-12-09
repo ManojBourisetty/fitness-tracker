@@ -10,9 +10,10 @@ import { PlanBanner } from "@/components/PlanBanner";
 import { activeAdjustment } from "@/lib/adjustment";
 import { foodById, foods } from "@/lib/data/foods";
 import { nutritionPrinciples, SLOT_LABEL, substitutionGuide } from "@/lib/data/meals";
+import { personalSubstitutions } from "@/lib/personalizeMeals";
 import { addDays, fmt, fmtLong, isValidIso } from "@/lib/date";
 import { useHydrated, useToday } from "@/lib/hooks";
-import { household, itemMacros, mealMacros, plannedMeals, round, sumMacros, type PlannedMeal } from "@/lib/nutrition";
+import { household, itemMacros, mealContext, mealMacros, plannedMeals, round, sumMacros, type PlannedMeal } from "@/lib/nutrition";
 import { useStore } from "@/lib/store";
 import type { MealItem } from "@/lib/types";
 
@@ -36,7 +37,7 @@ function Nutrition() {
   const go = (d: string) => router.replace(d === today ? "/nutrition" : `/nutrition?date=${d}`, { scroll: false });
 
   const adj = activeAdjustment(data.planAdjustments, date);
-  const meals = plannedMeals(date, data.mealOverrides, adj?.calorieDelta ?? 0);
+  const meals = plannedMeals(date, data.mealOverrides, adj?.calorieDelta ?? 0, mealContext(data));
   const totals = sumMacros(meals.map((m) => mealMacros(m.items)));
   const eaten = data.mealsEaten[date] ?? {};
   const eatenTotals = sumMacros(meals.filter((m) => eaten[m.slot]).map((m) => mealMacros(m.items)));
@@ -81,7 +82,7 @@ function Nutrition() {
         </div>
         <p className="mt-3 text-xs text-muted">
           Bars fill as you tick meals eaten. “Plan” = today&apos;s full menu. All nutrition values are <strong>estimates</strong> from typical USDA FoodData Central values
-          for generic foods — check your labels. {t.reviewedByClinician ? "Targets marked as reviewed with your clinician." : "Targets are starting estimates pending medical review."}
+          for generic foods — check your labels. {t.reviewedByClinician ? "Targets marked as reviewed with your clinician." : "Targets are starting estimates — the weekly check-in fine-tunes them."}
         </p>
       </Card>
 
@@ -96,7 +97,7 @@ function Nutrition() {
           <WaterTracker date={date} />
         </Card>
         <Card>
-          <CardTitle>Triglyceride-friendly principles</CardTitle>
+          <CardTitle>{data.profile.prefs ? "Healthy-eating principles" : "Triglyceride-friendly principles"}</CardTitle>
           <ul className="list-disc space-y-1 pl-5 text-[15px]">
             {nutritionPrinciples.map((p) => (
               <li key={p}>{p}</li>
@@ -108,7 +109,7 @@ function Nutrition() {
       <Card>
         <CardTitle>Food substitutions</CardTitle>
         <ul className="divide-y divide-border">
-          {substitutionGuide.map((s) => (
+          {personalSubstitutions(substitutionGuide, data.profile.prefs).map((s) => (
             <li key={s.from} className="py-2 text-[15px]">
               <span className="font-semibold">{s.from}</span>
               <span className="block text-muted">→ {s.options}</span>

@@ -7,9 +7,10 @@ import { Card, CardTitle, Checkbox, Loading, PageHeader, Segmented } from "@/com
 import { activeAdjustment } from "@/lib/adjustment";
 import { foodById, type Food } from "@/lib/data/foods";
 import { prepTasks } from "@/lib/data/meals";
+import { personalPrepTasks } from "@/lib/personalizeMeals";
 import { addDays, fmt, startOfWeek, weekDates } from "@/lib/date";
 import { useHydrated, useToday, useUnits } from "@/lib/hooks";
-import { household, plannedMeals, round } from "@/lib/nutrition";
+import { household, mealContext, plannedMeals, round } from "@/lib/nutrition";
 import { useStore } from "@/lib/store";
 
 const CATS: Food["category"][] = ["Protein", "Legumes", "Dairy", "Grains & carbs", "Produce", "Pantry"];
@@ -26,7 +27,7 @@ export default function GroceryPage() {
 
   const week = which === "this" ? startOfWeek(today) : addDays(startOfWeek(today), 7);
   const totals = new Map<string, number>();
-  for (const d of weekDates(week)) for (const m of plannedMeals(d, data.mealOverrides, activeAdjustment(data.planAdjustments, d)?.calorieDelta ?? 0)) for (const it of m.items) totals.set(it.foodId, (totals.get(it.foodId) ?? 0) + it.grams);
+  for (const d of weekDates(week)) for (const m of plannedMeals(d, data.mealOverrides, activeAdjustment(data.planAdjustments, d)?.calorieDelta ?? 0, mealContext(data))) for (const it of m.items) totals.set(it.foodId, (totals.get(it.foodId) ?? 0) + it.grams);
   const checks = data.groceryChecks[week] ?? {};
   const prep = data.prepChecks[week] ?? {};
 
@@ -71,7 +72,7 @@ export default function GroceryPage() {
           {["Sunday", "Wednesday", "Every night"].map((day) => (
             <div key={day} className="mb-3">
               <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted">{day}</p>
-              {prepTasks
+              {personalPrepTasks(prepTasks, data.profile.prefs)
                 .filter((t) => t.day === day)
                 .map((t) => (
                   <Checkbox key={t.id} checked={Boolean(prep[t.id])} onChange={(v) => data.setPrepCheck(week, t.id, v)} label={t.task} />

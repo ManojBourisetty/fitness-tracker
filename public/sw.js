@@ -14,7 +14,7 @@
  *
  * Bump VERSION to force every client to rebuild its cache.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `mfj-pages-${VERSION}`;
 const ASSETS = `mfj-assets-${VERSION}`;
 const KEEP = [PAGES, ASSETS];
@@ -35,6 +35,7 @@ const ROUTES = [
   "/progress/timeline",
   "/profile",
   "/profile/safety",
+  "/profile/plan",
   "/today/notes",
 ];
 const STATIC_FILES = ["/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];

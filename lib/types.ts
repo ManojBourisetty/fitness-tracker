@@ -158,10 +158,44 @@ export type NutritionTargets = {
 /* Profile & settings                                                  */
 /* ------------------------------------------------------------------ */
 
+export type Sex = "male" | "female" | "unspecified";
+export type GoalType = "lose" | "maintain" | "gain";
+export type Pace = "relaxed" | "steady" | "faster";
+export type ActivityLevel = "sedentary" | "light" | "moderate" | "active";
+export type Experience = "beginner" | "intermediate" | "advanced";
+export type TrainingLocation = "gym" | "home" | "bodyweight";
+export type Diet = "nonveg" | "pescatarian" | "eggetarian" | "vegetarian" | "vegan";
+export type Avoid = "dairy" | "gluten" | "nuts" | "soy" | "eggs";
+export type Limitation = "knees" | "lowerBack" | "shoulders";
+/** Pre-exercise screening (PAR-Q+ style). Any answer means: get medical clearance first. */
+export type HealthFlag = "heart" | "chestPain" | "dizziness" | "bloodPressure" | "diabetes" | "pregnant" | "jointOrBone" | "medication";
+
+/** Answers from the setup wizard. They drive the calculated targets, meals and workouts. */
+export type PlanPrefs = {
+  goal: GoalType;
+  pace: Pace;
+  /** Long-term target weight (lb). */
+  targetWeightLb: number;
+  /** Weight at setup (lb): the start of the progress chart. */
+  startWeightLb: number;
+  activity: ActivityLevel;
+  experience: Experience;
+  location: TrainingLocation;
+  daysPerWeek: number;
+  sessionMinutes: 30 | 45 | 60;
+  limitations: Limitation[];
+  diet: Diet;
+  avoid: Avoid[];
+  /** 3 meals + 2 snacks (true) or 3 larger meals (false). */
+  snacks: boolean;
+  health: HealthFlag[];
+  completedAt: string;
+};
+
 export type Profile = {
   name: string;
   age: number;
-  sex: "male" | "female";
+  sex: Sex;
   heightIn: number;
   gym: string;
   activity: string;
@@ -171,12 +205,16 @@ export type Profile = {
   goalWeightLow: number;
   goalWeightHigh: number;
   longTermGoalWeight?: number;
+  /** Set once the setup wizard is finished (or for data that existed before it). */
+  onboarded?: boolean;
+  prefs?: PlanPrefs;
 };
 
 export type Settings = {
   medicalClearance: boolean;
   clearanceNote: string;
-  setProgression: "auto" | "hold-two";
+  /** auto: 2 sets for 4 weeks, then 3 when sessions go well; three: 3 sets from the start; hold-two: always 2. */
+  setProgression: "auto" | "hold-two" | "three";
   weightIncrementLb: number;
   waterGoalMl: number;
   stepGoal: number;

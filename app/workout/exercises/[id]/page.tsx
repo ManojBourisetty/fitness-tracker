@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { ExerciseGuide } from "@/components/ExerciseGuide";
 import { PageHeader } from "@/components/ui";
-import { exerciseById, exercises } from "@/lib/data/exercises";
+import { allExercises, exerciseById } from "@/lib/data/exercises";
 
 export function generateStaticParams() {
-  return exercises.map((e) => ({ id: e.id }));
+  return allExercises.map((e) => ({ id: e.id }));
 }
 
 export default async function ExercisePage({ params }: { params: Promise<{ id: string }> }) {

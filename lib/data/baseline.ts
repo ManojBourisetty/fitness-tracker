@@ -152,7 +152,8 @@ export const BASELINE_TRIGLYCERIDES: LabResult = {
 export const OLD_MAIN_GOAL = "Lose body fat, look leaner, maintain muscle, improve strength, and become healthier.";
 export const MAIN_GOAL = "Get below 100 kg (220 lb) in six months: lose body fat, maintain muscle, improve strength, and become healthier.";
 
-export const DEFAULT_PROFILE: Profile = {
+/** The original user's profile (from their InBody scan). Used for data saved before the setup wizard existed. */
+export const LEGACY_PROFILE: Profile = {
   name: "",
   age: 30,
   sex: "male",
@@ -165,6 +166,23 @@ export const DEFAULT_PROFILE: Profile = {
   programStart: "2026-12-07",
   goalWeightLow: DEFAULT_GOAL_LOW_LB,
   goalWeightHigh: DEFAULT_GOAL_HIGH_LB,
+  onboarded: true,
+};
+
+/** A new account: blank until the setup wizard fills it in. */
+export const DEFAULT_PROFILE: Profile = {
+  name: "",
+  age: 30,
+  sex: "unspecified",
+  heightIn: 67,
+  gym: "",
+  activity: "",
+  mainGoal: "",
+  medicalNotes: "",
+  programStart: "2026-12-07",
+  goalWeightLow: 0,
+  goalWeightHigh: 0,
+  onboarded: false,
 };
 
 /**

@@ -14,7 +14,7 @@ export function BackupReminder({ today }: { today: string }) {
   const last = useStore((s) => s.settings.lastBackupAt);
   const snoozed = useStore((s) => s.settings.backupReminderSnoozedUntil);
   const update = useStore((s) => s.updateSettings);
-  const entries = useStore((s) => s.measurements.length + Object.keys(s.workoutLogs).length + s.labs.length - 1 + s.scans.length - 1);
+  const entries = useStore((s) => s.measurements.length + Object.keys(s.workoutLogs).length + s.labs.filter((l) => !l.isBaseline).length + s.scans.filter((x) => !x.isOriginal).length);
   const syncedAt = useSync((x) => (x.status === "synced" || x.status === "syncing" || x.status === "offline" ? x.lastSyncedAt : undefined));
   if (entries < 3) return null;
   // Synced to the cloud recently: a backup file isn't urgent.

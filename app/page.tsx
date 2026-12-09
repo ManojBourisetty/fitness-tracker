@@ -14,8 +14,8 @@ import { SLOT_LABEL } from "@/lib/data/meals";
 import { daysBetween, fmt, fmtLong } from "@/lib/date";
 import { useHydrated, useToday, useUnits } from "@/lib/hooks";
 import { wOut } from "@/lib/units";
-import { mealMacros, plannedMeals, round, sumMacros } from "@/lib/nutrition";
-import { currentWeight, startWeight } from "@/lib/progress";
+import { mealContext, mealMacros, plannedMeals, round, sumMacros } from "@/lib/nutrition";
+import { currentWeight, startWeight, startWeightSource } from "@/lib/progress";
 import { milestoneRange, neededPerWeek, onTrackWeight } from "@/lib/goal";
 import { estimateMinutes, milestoneFor, planWorkout, programEnd, programMonth, programWeek, templateForDate } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
@@ -30,21 +30,30 @@ export default function TodayPage() {
   const { profile, settings } = data;
   const week = programWeek(profile.programStart, today);
   const month = programMonth(profile.programStart, today);
-  const { template, override } = templateForDate(today, data.scheduleOverrides);
+  const { template, override } = templateForDate(today, data.scheduleOverrides, data.profile.prefs);
   const adj = activeAdjustment(data.planAdjustments, today);
   const plan = planWorkout(today, profile.programStart, template, settings, data.workoutLogs, adj);
   const log = data.workoutLogs[today];
   const minutes = estimateMinutes(plan, template);
 
-  const meals = plannedMeals(today, data.mealOverrides, adj?.calorieDelta ?? 0);
+  const meals = plannedMeals(today, data.mealOverrides, adj?.calorieDelta ?? 0, mealContext(data));
   const eaten = data.mealsEaten[today] ?? {};
   const totals = sumMacros(meals.map((m) => mealMacros(m.items)));
 
   const start = startWeight(data);
+  const startSrc = startWeightSource(data);
   const cur = currentWeight(data);
   const lost = cur ? start - cur.value : 0;
-  // 100% = at or below the top of the goal range (e.g. under 100 kg).
-  const toGoalPct = cur && start > profile.goalWeightHigh ? Math.max(0, Math.min(100, ((start - cur.value) / (start - profile.goalWeightHigh)) * 100)) : 0;
+  const goal = profile.prefs?.goal ?? "lose";
+  // Lose: 100% = at or below the top of the goal range (e.g. under 100 kg).
+  // Gain: 100% = at or above the bottom of the range. Maintain: inside the range.
+  const toGoalPct = !cur
+    ? 0
+    : goal === "gain"
+      ? profile.goalWeightLow > start ? Math.max(0, Math.min(100, ((cur.value - start) / (profile.goalWeightLow - start)) * 100)) : 100
+      : goal === "maintain"
+        ? cur.value >= profile.goalWeightLow - 2 && cur.value <= profile.goalWeightHigh + 2 ? 100 : 0
+        : start > profile.goalWeightHigh ? Math.max(0, Math.min(100, ((start - cur.value) / (start - profile.goalWeightHigh)) * 100)) : 0;
   const ms = milestoneFor(profile.programStart, today);
   const msRange = milestoneRange(profile, start, ms.month);
   const onTrack = onTrackWeight(profile, start, today);
@@ -155,9 +164,13 @@ export default function TodayPage() {
             Weight & six-month progress
           </CardTitle>
           <div className="grid grid-cols-3 gap-2">
-            <Stat label="Start" value={`${wOut(start, u)}`} sub={`${u.weight} · scan ${fmt(data.scans.find((s) => s.isOriginal)?.date ?? today)}`} />
+            <Stat label="Start" value={`${wOut(start, u)}`} sub={`${u.weight} · ${startSrc.label}${startSrc.date ? ` ${fmt(startSrc.date)}` : ""}`} />
             <Stat label="Current" value={cur ? `${wOut(cur.value, u)}` : "—"} sub={cur ? `${u.weight} · ${fmt(cur.date)}` : "Log a weigh-in"} />
-            <Stat label="Lost" value={cur ? `${wOut(lost, u)}` : "—"} sub={cur && start ? `${u.weight} · ${round((lost / start) * 100, 1)}%` : ""} tone={lost > 0 ? "good" : "neutral"} />
+            {goal === "lose" ? (
+              <Stat label="Lost" value={cur ? `${wOut(lost, u)}` : "—"} sub={cur && start ? `${u.weight} · ${round((lost / start) * 100, 1)}%` : ""} tone={lost > 0 ? "good" : "neutral"} />
+            ) : (
+              <Stat label="Change" value={cur ? `${lost > 0 ? "−" : "+"}${wOut(Math.abs(lost), u)}` : "—"} sub={u.weight} tone={goal === "gain" ? (lost < 0 ? "good" : "neutral") : Math.abs(lost) <= 2 ? "good" : "neutral"} />
+            )}
           </div>
           <div className="mt-4 space-y-1">
             <div className="flex justify-between text-sm">
@@ -167,7 +180,7 @@ export default function TodayPage() {
               <span className="font-semibold tabular-nums">{Math.round(toGoalPct)}%</span>
             </div>
             <ProgressBar value={toGoalPct} label="Progress toward the six-month weight goal" />
-            {cur && pace && week >= 1 && week <= 26 && (
+            {goal === "lose" && cur && pace && week >= 1 && week <= 26 && (
               <p className="pt-1 text-sm text-muted" data-testid="goal-pace">
                 {cur.value <= profile.goalWeightHigh
                   ? "You're in the goal range. Keep it steady."

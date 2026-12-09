@@ -10,11 +10,25 @@ export function MedicalAlerts({ today, compact = false }: { today: string; compa
   const labs = useStore((s) => s.labs);
   const clearance = useStore((s) => s.settings.medicalClearance);
   const latest = labs.filter((l) => l.triglycerides != null).sort((a, b) => b.date.localeCompare(a.date))[0];
-  const stale = !latest || latest.isBaseline || daysBetween(latest.date, today) > 120;
+  const health = useStore((s) => s.profile.prefs?.health) ?? [];
+  // Only for people who have logged triglycerides (or the original baseline).
+  const stale = !!latest && (latest.isBaseline || daysBetween(latest.date, today) > 120) && latest.triglycerides! >= 200;
   const high = latest?.triglycerides != null && latest.triglycerides >= 500;
 
   return (
     <div className="space-y-2">
+      {health.length > 0 && !clearance && (
+        <div role="alert" className="rounded-2xl border border-warn-border bg-warn-soft p-4 text-[15px]">
+          <p className="font-semibold">Check with your doctor before you start</p>
+          <p className="mt-0.5 text-muted">
+            You noted a health condition during setup. Until you record medical clearance in{" "}
+            <Link href="/profile/safety" className="font-semibold text-primary">
+              Safety
+            </Link>
+            , the plan keeps intensity moderate and the check-in won&apos;t increase it.
+          </p>
+        </div>
+      )}
       {(stale || high) && (
         <div role="alert" className="rounded-2xl border border-warn-border bg-warn-soft p-4">
           <div className="flex gap-3">

@@ -44,6 +44,16 @@ export const foods: Food[] = [
   { id: "orange", name: "Orange", category: "Produce", per100: { kcal: 47, protein: 0.9, carbs: 11.8, fat: 0.1, fiber: 2.4 }, unit: { name: "medium", grams: 140 } },
   { id: "carrot", name: "Carrot sticks", category: "Produce", per100: { kcal: 41, protein: 0.9, carbs: 9.6, fat: 0.2, fiber: 2.8 }, unit: { name: "medium", grams: 61 } },
   { id: "almonds", name: "Almonds", category: "Pantry", per100: { kcal: 579, protein: 21.2, carbs: 21.6, fat: 49.9, fiber: 12.5 }, unit: { name: "almonds (10)", grams: 12 } },
+
+  // Used by personalized plans (diet type and foods to avoid).
+  { id: "egg", name: "Whole egg", category: "Protein", per100: { kcal: 143, protein: 12.6, carbs: 0.7, fat: 9.5, fiber: 0 }, unit: { name: "large egg", grams: 50 } },
+  { id: "fish", name: "White fish fillet, e.g. tilapia/cod (cooked weight)", category: "Protein", per100: { kcal: 128, protein: 26.2, carbs: 0, fat: 2.7, fiber: 0 }, unit: { name: "oz", grams: 28.35 }, state: "cooked", dryFactor: 0.8 },
+  { id: "moong-dal", name: "Split moong dal (dry)", category: "Legumes", per100: { kcal: 347, protein: 24, carbs: 63, fat: 1.2, fiber: 16 }, unit: { name: "cup dry", grams: 207 }, state: "dry" },
+  { id: "soy-milk", name: "Soy milk, unsweetened", category: "Dairy", per100: { kcal: 33, protein: 2.9, carbs: 1.7, fat: 1.6, fiber: 0.4 }, unit: { name: "cup", grams: 243 } },
+  { id: "oat-milk", name: "Oat milk, unsweetened", category: "Dairy", per100: { kcal: 45, protein: 1, carbs: 7, fat: 1.5, fiber: 0.8 }, unit: { name: "cup", grams: 240 } },
+  { id: "plant-yogurt", name: "Unsweetened plant yogurt (soy or pea)", category: "Dairy", per100: { kcal: 60, protein: 5, carbs: 4, fat: 2.7, fiber: 0.6 }, unit: { name: "cup", grams: 245 }, varianceNote: "Protein varies a lot between plant yogurts — pick one with 5 g+ per 100 g." },
+  { id: "pumpkin-seeds", name: "Pumpkin seeds", category: "Pantry", per100: { kcal: 559, protein: 30.2, carbs: 10.7, fat: 49, fiber: 6 }, unit: { name: "tbsp", grams: 9 } },
+  { id: "jowar-roti", name: "Jowar (sorghum) roti, gluten-free", category: "Grains & carbs", per100: { kcal: 280, protein: 8.6, carbs: 57, fat: 2.5, fiber: 6.5 }, unit: { name: "roti", grams: 45 } },
 ];
 
 export const foodById: Record<string, Food> = Object.fromEntries(foods.map((f) => [f.id, f]));
