@@ -7,7 +7,7 @@
  *
  * With accounts on:
  *  - The app requires sign-in (email link or 6-digit code). Each user's data
- *    lives in their own row, app_state(user_id, data, updated_at), protected
+ *    lives in their own row, fitness_app_state(user_id, data, updated_at), protected
  *    by row-level security, so it follows them to any device.
  *  - On the device, each user has their own local copy (localStorage key
  *    "my-fitness-journey:<user id>"), which keeps the app working offline.
@@ -32,8 +32,8 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 export const syncConfigured = Boolean(SB_URL && SB_KEY);
 
-const TABLE = "app_state";
-const BUCKET = "user-files";
+const TABLE = "fitness_app_state";
+const BUCKET = "fitness-files";
 const META = "mfj-sync";
 const REPLACED = "mfj-sync-replaced";
 const ACTIVE_USER = "mfj-active-user";

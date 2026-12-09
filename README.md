@@ -55,7 +55,7 @@ Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens f
 
 ### Turn on accounts (Supabase)
 
-1. Create a Supabase project and run [`supabase/migrations/20261208000000_app_state.sql`](supabase/migrations/20261208000000_app_state.sql) in its SQL editor (or `supabase db push`). It creates the `app_state` table and a private `user-files` bucket, both locked to each user by row-level security.
+1. Create a Supabase project and run [`supabase/migrations/20261209000000_fitness_app_state.sql`](supabase/migrations/20261209000000_fitness_app_state.sql) in its SQL editor (or `supabase db push`). It creates the `fitness_app_state` table and a private `fitness-files` bucket, both locked to each user by row-level security.
 2. Auth → URL Configuration: set **Site URL** to the production URL and add it (plus `http://localhost:3000`) to **Redirect URLs**.
 3. Optional, for the home-screen app on iPhone: Auth → Email Templates → Magic Link, add `{{ .Token }}` so the email also contains a 6-digit code to type into the app.
 4. In Vercel (Production and Preview) add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Project Settings → API Keys; the legacy anon key also works as `NEXT_PUBLIC_SUPABASE_ANON_KEY`), then redeploy.
